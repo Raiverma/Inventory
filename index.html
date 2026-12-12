@@ -1006,7 +1006,12 @@
           </div>
 
           <div>
-            <label class="block text-[11px] font-medium text-slate-600 mb-1">Google Drive Bridge Web App URL (Apps Script Deployment URL)</label>
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <label class="block text-[11px] font-medium text-slate-600">Google Drive Bridge Web App URL (Apps Script Deployment URL)</label>
+              <a id="btnTestDriveUrl" href="#" target="_blank" rel="noopener noreferrer" class="text-[10px] font-bold text-sky-700 hover:text-sky-900 underline">
+                Test URL in New Tab ↗
+              </a>
+            </div>
             <input id="driveWebAppUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-mono" />
           </div>
 
@@ -1034,6 +1039,14 @@
             <button type="button" id="btnCopyConnectedLink" class="px-3.5 py-2 rounded-lg font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 transition" title="Copy a website link that auto-connects visitors to your live Google Drive data">
               🔗 Copy Live Share Link
             </button>
+          </div>
+          <div id="driveDiagnosticBox" class="hidden text-[11px] text-rose-800 bg-rose-50 border border-rose-200 rounded-lg p-3 space-y-1">
+            <div class="font-bold">Google Drive Fetch Blocked (CORS / Deployment Check):</div>
+            <ul class="list-disc list-inside space-y-0.5 text-[10.5px]">
+              <li>Click <strong>Test URL in New Tab ↗</strong> above. You should see JSON starting with <code class="bg-rose-100 px-1 rounded">{"status":"ok"...}</code>.</li>
+              <li>If it asks for Google Sign-In, re-deploy Apps Script with <strong>Execute as: Me</strong> and <strong>Who has access: Anyone</strong>.</li>
+              <li>If you are viewing inside an embedded sandbox preview, external requests may be restricted—once uploaded to <strong>GitHub Pages / Netlify</strong>, live Drive sync runs directly.</li>
+            </ul>
           </div>
           <p id="driveAdminHint" class="hidden text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5">
             Unlock Admin Mode to change Drive URLs or push changes. You can still browse linked files above.
@@ -1092,8 +1105,8 @@
     const DEFAULT_MASTER_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1kP9jdgEVU_LMwfGSr78FuGf1ifTaE16ytnS1NR6vJoM/edit';
     const DEFAULT_DRIVE_FOLDER_URL = 'https://drive.google.com/drive/folders/1f5Nxp00DQadINA7utwjWoCOAPPKkpBh-';
     const DEFAULT_DRIVE_FOLDER_ID = '1f5Nxp00DQadINA7utwjWoCOAPPKkpBh-';
-    // Optional: Paste your deployed Apps Script Web App URL here before publishing to Netlify/GitHub so all visitors auto-sync!
-    const DEFAULT_GOOGLE_WEB_APP_URL = '';
+    // Embedded Live Google Drive & Sheets Bridge Web App URL (auto-syncs for all visitors)
+    const DEFAULT_GOOGLE_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwpVC3aIdKFfzYuPYJKE-h-5Y3NG1Rt0CfxRaDKY1nUrbtmfEVqc6qiV-CTheIKeCLs/exec';
     const LOCAL_STORAGE_KEY = 'grover_colony_inventory_cloud_fallback_v2';
 
     function getDefaultProject() {
@@ -1228,6 +1241,7 @@
     let auth = null;
     let currentUser = null;
     let isCloudConnected = false;
+    let driveSyncReachable = false;
 
     const state = {
       project: getDefaultProject(),
@@ -1340,6 +1354,13 @@
       // If Google Drive Bridge URL is configured and autoLoadFromDrive is enabled, pull live data from Google Drive
       if (state.project.googleWebAppUrl && state.project.autoLoadFromDrive) {
         pullFromGoogleSheet(true);
+        // Gently poll Google Drive every 30s when reachable and idle so clients & brokers always see live updates
+        setInterval(() => {
+          const drawerOpen = !document.getElementById('inspectorDrawer').classList.contains('translate-x-full');
+          if (!isCloudConnected && driveSyncReachable && !drawerOpen && state.project.googleWebAppUrl && state.project.autoLoadFromDrive && document.visibilityState === 'visible') {
+            pullFromGoogleSheet(true);
+          }
+        }, 30000);
       }
 
       try {
@@ -1508,6 +1529,7 @@
     const APPS_SCRIPT_CODE = [
       "// Grover Colony Inventory — Direct Google Drive & Google Sheets Bridge",
       "const SHEET_NAME = 'Inventory';",
+      "const SPREADSHEET_ID = '1kP9jdgEVU_LMwfGSr78FuGf1ifTaE16ytnS1NR6vJoM';",
       "const DRIVE_FOLDER_ID = '1f5Nxp00DQadINA7utwjWoCOAPPKkpBh-';",
       "const JSON_BACKUP_NAME = 'Grover_Colony_Live_Inventory.json';",
       "const DOCS_SUBFOLDER_NAME = 'Plot Documents';",
@@ -1534,7 +1556,8 @@
       "}",
       "",
       "function getOrCreateSheet() {",
-      "  const ss = SpreadsheetApp.getActiveSpreadsheet();",
+      "  let ss = SpreadsheetApp.getActiveSpreadsheet();",
+      "  if (!ss) ss = SpreadsheetApp.openById(SPREADSHEET_ID);",
       "  let sh = ss.getSheetByName(SHEET_NAME);",
       "  if (!sh) sh = ss.insertSheet(SHEET_NAME);",
       "  if (sh.getLastRow() === 0) {",
@@ -1559,100 +1582,125 @@
       "}",
       "",
       "function doGet(e) {",
-      "  const action = (e && e.parameter && e.parameter.action) ? e.parameter.action : 'pull';",
-      "  if (action === 'listFiles') {",
-      "    const folder = getProjectFolder();",
-      "    const list = [];",
-      "    const collect = function(fldr, tag) {",
-      "      const it = fldr.getFiles();",
-      "      while (it.hasNext()) {",
-      "        const f = it.next();",
-      "        list.push({",
-      "          id: f.getId(), name: f.getName(), url: f.getUrl(),",
-      "          mimeType: f.getMimeType(), folder: tag,",
-      "          updated: f.getLastUpdated().toISOString()",
-      "        });",
-      "      }",
-      "    };",
-      "    collect(folder, 'Main Folder');",
-      "    const subIt = folder.getFoldersByName(DOCS_SUBFOLDER_NAME);",
-      "    if (subIt.hasNext()) collect(subIt.next(), DOCS_SUBFOLDER_NAME);",
-      "    list.sort(function(a, b) { return b.updated.localeCompare(a.updated); });",
-      "    return jsonResponse({ status: 'ok', files: list });",
-      "  }",
-      "",
-      "  const sh = getOrCreateSheet();",
-      "  const data = sh.getDataRange().getValues();",
-      "  if (data.length <= 1) {",
-      "    // Fallback: try reading JSON snapshot from Google Drive folder",
-      "    const folder = getProjectFolder();",
-      "    const files = folder.getFilesByName(JSON_BACKUP_NAME);",
-      "    if (files.hasNext()) {",
-      "      try {",
-      "        const snap = JSON.parse(files.next().getBlob().getDataAsString());",
-      "        return jsonResponse({ status: 'ok', source: 'drive-json', units: snap.units || [] });",
-      "      } catch (err) {}",
+      "  try {",
+      "    const action = (e && e.parameter && e.parameter.action) ? e.parameter.action : 'pull';",
+      "    if (action === 'listFiles') {",
+      "      const folder = getProjectFolder();",
+      "      const list = [];",
+      "      const collect = function(fldr, tag) {",
+      "        const it = fldr.getFiles();",
+      "        while (it.hasNext()) {",
+      "          const f = it.next();",
+      "          list.push({",
+      "            id: f.getId(), name: f.getName(), url: f.getUrl(),",
+      "            mimeType: f.getMimeType(), folder: tag,",
+      "            updated: f.getLastUpdated().toISOString()",
+      "          });",
+      "        }",
+      "      };",
+      "      collect(folder, 'Main Folder');",
+      "      const subIt = folder.getFoldersByName(DOCS_SUBFOLDER_NAME);",
+      "      if (subIt.hasNext()) collect(subIt.next(), DOCS_SUBFOLDER_NAME);",
+      "      list.sort(function(a, b) { return b.updated.localeCompare(a.updated); });",
+      "      return jsonResponse({ status: 'ok', files: list });",
       "    }",
-      "    return jsonResponse({ status: 'ok', source: 'sheet', units: [] });",
+      "",
+      "    const sh = getOrCreateSheet();",
+      "    const data = sh.getDataRange().getValues();",
+      "    if (data.length <= 1) {",
+      "      const folder = getProjectFolder();",
+      "      const files = folder.getFilesByName(JSON_BACKUP_NAME);",
+      "      if (files.hasNext()) {",
+      "        try {",
+      "          const snap = JSON.parse(files.next().getBlob().getDataAsString());",
+      "          return jsonResponse({ status: 'ok', source: 'drive-json', units: snap.units || [] });",
+      "        } catch (err) {}",
+      "      }",
+      "      return jsonResponse({ status: 'ok', source: 'sheet', units: [] });",
+      "    }",
+      "    const hdrs = data[0];",
+      "    const units = [];",
+      "    for (let i = 1; i < data.length; i++) {",
+      "      const row = data[i];",
+      "      if (!row[0]) continue;",
+      "      const obj = {};",
+      "      hdrs.forEach(function(h, idx) { obj[h] = row[idx]; });",
+      "      let payments = [];",
+      "      try { payments = obj.paymentsJson ? JSON.parse(obj.paymentsJson) : []; } catch (err) {}",
+      "      units.push({",
+      "        id: String(obj.id), label: String(obj.label || ''), sortOrder: Number(obj.sortOrder) || i,",
+      "        category: String(obj.category || 'Residential'), zone: String(obj.zone || ''),",
+      "        dimensions: String(obj.dimensions || ''), areaSqYd: Number(obj.areaSqYd) || 0,",
+      "        facing: String(obj.facing || ''), status: String(obj.status || 'Available'),",
+      "        ratePerSqYd: Number(obj.ratePerSqYd) || 0, plcPct: Number(obj.plcPct) || 0,",
+      "        discount: Number(obj.discount) || 0, buyerName: String(obj.buyerName || ''),",
+      "        phone: String(obj.phone || ''), executive: String(obj.executive || ''),",
+      "        dealDate: String(obj.dealDate || ''), driveDocLink: String(obj.driveDocLink || ''),",
+      "        remarks: String(obj.remarks || ''), payments: payments, isCustom: String(obj.isCustom) === 'true'",
+      "      });",
+      "    }",
+      "    return jsonResponse({ status: 'ok', source: 'sheet', units: units });",
+      "  } catch (err) {",
+      "    return jsonResponse({ status: 'error', message: String(err) });",
       "  }",
-      "  const hdrs = data[0];",
-      "  const units = [];",
-      "  for (let i = 1; i < data.length; i++) {",
-      "    const row = data[i];",
-      "    if (!row[0]) continue;",
-      "    const obj = {};",
-      "    hdrs.forEach(function(h, idx) { obj[h] = row[idx]; });",
-      "    let payments = [];",
-      "    try { payments = obj.paymentsJson ? JSON.parse(obj.paymentsJson) : []; } catch (err) {}",
-      "    units.push({",
-      "      id: String(obj.id), label: String(obj.label || ''), sortOrder: Number(obj.sortOrder) || i,",
-      "      category: String(obj.category || 'Residential'), zone: String(obj.zone || ''),",
-      "      dimensions: String(obj.dimensions || ''), areaSqYd: Number(obj.areaSqYd) || 0,",
-      "      facing: String(obj.facing || ''), status: String(obj.status || 'Available'),",
-      "      ratePerSqYd: Number(obj.ratePerSqYd) || 0, plcPct: Number(obj.plcPct) || 0,",
-      "      discount: Number(obj.discount) || 0, buyerName: String(obj.buyerName || ''),",
-      "      phone: String(obj.phone || ''), executive: String(obj.executive || ''),",
-      "      dealDate: String(obj.dealDate || ''), driveDocLink: String(obj.driveDocLink || ''),",
-      "      remarks: String(obj.remarks || ''), payments: payments, isCustom: String(obj.isCustom) === 'true'",
-      "    });",
-      "  }",
-      "  return jsonResponse({ status: 'ok', source: 'sheet', units: units });",
       "}",
       "",
       "function doPost(e) {",
-      "  const payload = JSON.parse(e.postData.contents);",
-      "  if (payload.action === 'uploadFile') {",
-      "    const docsFolder = getOrCreateDocsFolder();",
-      "    const bytes = Utilities.base64Decode(payload.base64Data);",
-      "    const blob = Utilities.newBlob(bytes, payload.mimeType || 'application/octet-stream', payload.fileName);",
-      "    const file = docsFolder.createFile(blob);",
-      "    try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (err) {}",
-      "    return jsonResponse({ status: 'ok', fileId: file.getId(), fileName: file.getName(), url: file.getUrl() });",
-      "  }",
+      "  try {",
+      "    const payload = JSON.parse(e.postData.contents);",
+      "    if (payload.action === 'uploadFile') {",
+      "      const docsFolder = getOrCreateDocsFolder();",
+      "      const bytes = Utilities.base64Decode(payload.base64Data);",
+      "      const blob = Utilities.newBlob(bytes, payload.mimeType || 'application/octet-stream', payload.fileName);",
+      "      const file = docsFolder.createFile(blob);",
+      "      try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (err) {}",
+      "      return jsonResponse({ status: 'ok', fileId: file.getId(), fileName: file.getName(), url: file.getUrl() });",
+      "    }",
       "",
-      "  const units = payload.units || [];",
-      "  const sh = getOrCreateSheet();",
-      "  sh.clearContents();",
-      "  const rows = [HEADERS];",
-      "  units.forEach(function(u) {",
-      "    const base = (Number(u.areaSqYd) || 0) * (Number(u.ratePerSqYd) || 0);",
-      "    const total = Math.max(0, Math.round(base + (base * (Number(u.plcPct) || 0) / 100) - (Number(u.discount) || 0)));",
-      "    const recd = (u.payments || []).reduce(function(s, p) { return s + (Number(p.amount) || 0); }, 0);",
-      "    const bal = Math.max(0, total - recd);",
-      "    rows.push([",
-      "      u.id, u.label, u.sortOrder || 0, u.category, u.zone, u.dimensions, u.areaSqYd, u.facing || '',",
-      "      u.status, u.ratePerSqYd || 0, u.plcPct || 0, u.discount || 0, total, recd, bal,",
-      "      u.buyerName || '', u.phone || '', u.executive || '', u.dealDate || '', u.driveDocLink || '',",
-      "      u.remarks || '', JSON.stringify(u.payments || []), Boolean(u.isCustom)",
-      "    ]);",
-      "  });",
-      "  sh.getRange(1, 1, rows.length, HEADERS.length).setValues(rows);",
-      "  sh.getRange(1, 1, 1, HEADERS.length).setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');",
-      "  sh.setFrozenRows(1);",
-      "  const driveBackupUrl = saveDriveJsonSnapshot(units);",
-      "  return jsonResponse({ status: 'ok', updated: units.length, driveBackupUrl: driveBackupUrl });",
+      "    const units = payload.units || [];",
+      "    const sh = getOrCreateSheet();",
+      "    sh.clearContents();",
+      "    const rows = [HEADERS];",
+      "    units.forEach(function(u) {",
+      "      const base = (Number(u.areaSqYd) || 0) * (Number(u.ratePerSqYd) || 0);",
+      "      const total = Math.max(0, Math.round(base + (base * (Number(u.plcPct) || 0) / 100) - (Number(u.discount) || 0)));",
+      "      const recd = (u.payments || []).reduce(function(s, p) { return s + (Number(p.amount) || 0); }, 0);",
+      "      const bal = Math.max(0, total - recd);",
+      "      rows.push([",
+      "        u.id, u.label, u.sortOrder || 0, u.category, u.zone, u.dimensions, u.areaSqYd, u.facing || '',",
+      "        u.status, u.ratePerSqYd || 0, u.plcPct || 0, u.discount || 0, total, recd, bal,",
+      "        u.buyerName || '', u.phone || '', u.executive || '', u.dealDate || '', u.driveDocLink || '',",
+      "        u.remarks || '', JSON.stringify(u.payments || []), Boolean(u.isCustom)",
+      "      ]);",
+      "    });",
+      "    sh.getRange(1, 1, rows.length, HEADERS.length).setValues(rows);",
+      "    sh.getRange(1, 1, 1, HEADERS.length).setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');",
+      "    sh.setFrozenRows(1);",
+      "    const driveBackupUrl = saveDriveJsonSnapshot(units);",
+      "    return jsonResponse({ status: 'ok', updated: units.length, driveBackupUrl: driveBackupUrl });",
+      "  } catch (err) {",
+      "    return jsonResponse({ status: 'error', message: String(err) });",
+      "  }",
       "}"
     ].join('\n');
+
+    function setDriveDiagnosticVisible(show) {
+      const box = document.getElementById('driveDiagnosticBox');
+      if (box) box.classList.toggle('hidden', !show);
+    }
+
+    function updateTestDriveUrlLink(urlVal) {
+      const a = document.getElementById('btnTestDriveUrl');
+      if (!a) return;
+      const clean = (urlVal || '').trim();
+      if (clean && clean.startsWith('http')) {
+        const sep = clean.includes('?') ? '&' : '?';
+        a.href = `${clean}${sep}action=pull`;
+        a.classList.remove('hidden');
+      } else {
+        a.classList.add('hidden');
+      }
+    }
 
     async function pushAllToGoogleSheet(silent = false) {
       const url = (state.project.googleWebAppUrl || '').trim();
@@ -1666,15 +1714,23 @@
         pill.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800';
       }
       if (!isCloudConnected) setSyncBadge('syncing', 'Saving to Google Drive...');
+      const sorted = [...state.inventory].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+      const bodyStr = JSON.stringify({ action: 'syncAll', units: sorted });
+
       try {
-        const sorted = [...state.inventory].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
         const res = await fetch(url, {
           method: 'POST',
+          mode: 'cors',
+          redirect: 'follow',
+          credentials: 'omit',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'syncAll', units: sorted })
+          body: bodyStr
         });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
         if (json && json.status === 'ok') {
+          driveSyncReachable = true;
+          setDriveDiagnosticVisible(false);
           if (pill) {
             pill.textContent = `Drive & Sheet Synced (${json.updated || sorted.length})`;
             pill.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
@@ -1685,16 +1741,38 @@
             showToast(`Synced ${sorted.length} units to Google Drive & Sheet!`, 'success');
           }
         } else {
-          throw new Error('Unexpected response');
+          throw new Error((json && json.message) || 'Unexpected response');
         }
       } catch (err) {
-        console.error('Push to Drive/Sheet error:', err);
-        if (pill) {
-          pill.textContent = 'Sync Error';
-          pill.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800';
+        // Fallback: Google Apps Script POST redirects can fail CORS read in some sandboxes even though no-cors delivers the payload
+        try {
+          await fetch(url, {
+            method: 'POST',
+            mode: 'no-cors',
+            redirect: 'follow',
+            credentials: 'omit',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: bodyStr
+          });
+          if (pill) {
+            pill.textContent = 'Sent to Drive (Verify Sheet)';
+            pill.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800';
+          }
+          if (!isCloudConnected) setSyncBadge('offline', 'Local + Drive Sent');
+          setDriveDiagnosticVisible(true);
+          if (!silent) {
+            showToast('Update sent to Drive! Check Master Sheet or click "Test URL" if not updated.', 'warning');
+          }
+        } catch (fallbackErr) {
+          console.warn('Drive push skipped (network/sandbox blocked):', err?.message || err);
+          if (pill) {
+            pill.textContent = 'Drive Blocked (Local Saved)';
+            pill.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800';
+          }
+          if (!isCloudConnected) setSyncBadge('offline', 'Local Auto-Save');
+          setDriveDiagnosticVisible(true);
+          if (!silent) showToast('Could not reach Drive Web App URL. Saved locally—check "Test URL ↗".', 'warning');
         }
-        if (!isCloudConnected) setSyncBadge('offline', 'Drive Sync Error');
-        if (!silent) showToast('Could not reach Drive Web App URL. Ensure deployment access is "Anyone".', 'error');
       }
     }
 
@@ -1709,12 +1787,21 @@
         pill.textContent = 'Pulling from Drive...';
         pill.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800';
       }
-      if (!isCloudConnected) setSyncBadge('syncing', 'Loading Google Drive...');
+      if (!isCloudConnected && !silent) setSyncBadge('syncing', 'Loading Google Drive...');
       try {
         const sep = url.includes('?') ? '&' : '?';
-        const res = await fetch(`${url}${sep}action=pull&t=${Date.now()}`);
+        const res = await fetch(`${url}${sep}action=pull&t=${Date.now()}`, {
+          method: 'GET',
+          mode: 'cors',
+          redirect: 'follow',
+          credentials: 'omit',
+          cache: 'no-store'
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
         if (json && json.status === 'ok' && Array.isArray(json.units)) {
+          driveSyncReachable = true;
+          setDriveDiagnosticVisible(false);
           if (json.units.length === 0) {
             if (pill) {
               pill.textContent = 'Connected (Drive Empty)';
@@ -1743,16 +1830,22 @@
             showToast(`Loaded ${json.units.length} live units from Google Drive!`, 'success');
           }
         } else {
-          throw new Error('Invalid JSON from Drive Bridge');
+          throw new Error((json && json.message) || 'Invalid JSON from Drive Bridge');
         }
       } catch (err) {
-        console.error('Pull from Drive error:', err);
+        driveSyncReachable = false;
+        setDriveDiagnosticVisible(true);
+        if (!silent) {
+          console.warn('Pull from Drive failed:', err?.message || err);
+        }
         if (pill) {
-          pill.textContent = 'Connection Failed';
-          pill.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800';
+          pill.textContent = silent ? 'Drive Offline (Local Mode)' : 'Fetch Blocked — Check URL';
+          pill.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800';
         }
         if (!isCloudConnected) setSyncBadge('offline', 'Local Auto-Save');
-        if (!silent) showToast('Failed to pull from Google Drive. Check Web App URL & permissions.', 'error');
+        if (!silent) {
+          showToast('Could not fetch from Drive. Click "Test URL in New Tab ↗" to verify Apps Script access.', 'warning');
+        }
       }
     }
 
@@ -1766,9 +1859,18 @@
       box.innerHTML = '<div class="p-3 text-sky-700 text-center font-medium">Loading files from Google Drive...</div>';
       try {
         const sep = url.includes('?') ? '&' : '?';
-        const res = await fetch(`${url}${sep}action=listFiles&t=${Date.now()}`);
+        const res = await fetch(`${url}${sep}action=listFiles&t=${Date.now()}`, {
+          method: 'GET',
+          mode: 'cors',
+          redirect: 'follow',
+          credentials: 'omit',
+          cache: 'no-store'
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
         if (json && json.status === 'ok' && Array.isArray(json.files)) {
+          driveSyncReachable = true;
+          setDriveDiagnosticVisible(false);
           if (json.files.length === 0) {
             box.innerHTML = '<div class="p-3 text-slate-400 text-center">No files found in the Google Drive folder yet.</div>';
             return;
@@ -1786,12 +1888,13 @@
           `).join('');
           showToast(`Loaded ${json.files.length} files from Google Drive!`, 'success');
         } else {
-          throw new Error('Unexpected file list response');
+          throw new Error((json && json.message) || 'Unexpected file list response');
         }
       } catch (err) {
-        console.error('Drive file list error:', err);
-        box.innerHTML = '<div class="p-3 text-rose-600 text-center">Could not list Drive files. Make sure you deployed the latest Bridge Script.</div>';
-        showToast('Failed to load Drive folder files.', 'error');
+        console.warn('Drive file list unavailable:', err?.message || err);
+        setDriveDiagnosticVisible(true);
+        box.innerHTML = '<div class="p-3 text-amber-700 text-center">Could not list Drive files here. Click "Test URL in New Tab ↗" above or open directly on GitHub Pages.</div>';
+        showToast('Drive folder fetch blocked—check deployment permissions.', 'warning');
       }
     }
 
@@ -1822,6 +1925,9 @@
 
         const res = await fetch(url, {
           method: 'POST',
+          mode: 'cors',
+          redirect: 'follow',
+          credentials: 'omit',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
             action: 'uploadFile',
@@ -1830,6 +1936,7 @@
             base64Data
           })
         });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
         if (json && json.status === 'ok' && json.url) {
           document.getElementById('editDriveDocLink').value = json.url;
@@ -1837,12 +1944,12 @@
           statusEl.textContent = `Uploaded to Drive ("Plot Documents/${json.fileName}"). Click "Save & Sync Live" to attach.`;
           showToast('File uploaded to Google Drive!', 'success');
         } else {
-          throw new Error('Upload failed');
+          throw new Error((json && json.message) || 'Upload failed');
         }
       } catch (err) {
-        console.error('Drive upload error:', err);
-        statusEl.textContent = 'Upload failed. Ensure the latest Drive Bridge Script is deployed with "Anyone" access.';
-        showToast('Google Drive upload failed.', 'error');
+        console.warn('Drive upload unavailable:', err?.message || err);
+        statusEl.textContent = 'Upload blocked here. Verify Apps Script access is "Anyone" or upload on your live GitHub Pages site.';
+        showToast('Google Drive upload blocked—check Drive Sync settings.', 'warning');
       }
     }
 
@@ -2949,6 +3056,9 @@
         } else {
           renderAll();
         }
+        if (state.project.autoSyncSheet && state.project.googleWebAppUrl) {
+          pushAllToGoogleSheet(true);
+        }
         await pushActivityLog(`Bulk updated ${count} units (${[newStatus, newRate !== '' ? 'Rate ₹' + newRate : '', newBroker].filter(Boolean).join(', ')})`);
 
         ui.selectedIds.clear();
@@ -3080,6 +3190,9 @@
           } else {
             renderAll();
           }
+          if (state.project.autoSyncSheet && state.project.googleWebAppUrl) {
+            pushAllToGoogleSheet(true);
+          }
         } else if (action.type === 'settings') {
           await saveSettingsToCloud(action.prev);
         }
@@ -3198,6 +3311,7 @@
         document.getElementById('driveSheetUrlInput').value = state.project.googleSheetUrl || DEFAULT_MASTER_SHEET_URL;
         document.getElementById('driveFolderUrlInput').value = state.project.googleDriveFolderUrl || DEFAULT_DRIVE_FOLDER_URL;
         document.getElementById('driveWebAppUrlInput').value = state.project.googleWebAppUrl || '';
+        updateTestDriveUrlLink(state.project.googleWebAppUrl || '');
         document.getElementById('driveAutoSyncToggle').checked = !!state.project.autoSyncSheet;
         document.getElementById('driveAutoLoadToggle').checked = state.project.autoLoadFromDrive !== false;
 
@@ -3208,6 +3322,10 @@
         });
         document.getElementById('driveAdminHint').classList.toggle('hidden', isAdmin);
         driveHubModal.classList.remove('hidden');
+      });
+
+      document.getElementById('driveWebAppUrlInput').addEventListener('input', (e) => {
+        updateTestDriveUrlLink(e.target.value);
       });
 
       const closeDriveHub = () => driveHubModal.classList.add('hidden');
@@ -3423,6 +3541,9 @@
               } else {
                 renderAll();
               }
+              if (state.project.autoSyncSheet && state.project.googleWebAppUrl) {
+                pushAllToGoogleSheet(true);
+              }
               await pushActivityLog('Restored inventory from JSON backup');
               showToast('Backup restored & synced!', 'success');
             } else {
@@ -3460,6 +3581,9 @@
           await batch.commit();
         } else {
           renderAll();
+        }
+        if (state.project.autoSyncSheet && state.project.googleWebAppUrl) {
+          pushAllToGoogleSheet(true);
         }
         ui.selectedIds.clear();
         await pushActivityLog('Reset all 105 units to Available');
