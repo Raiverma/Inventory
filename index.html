@@ -1,0 +1,3487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Grover Colony — Real-Time Cloud Plot Inventory &amp; Sales Manager</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    body {
+      background-color: #f8fafc;
+      color: #0f172a;
+      margin: 0;
+      overflow-x: hidden;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    /* SVG Plot Interactive Styling */
+    .plot-group {
+      cursor: pointer;
+      transition: opacity 0.2s ease, filter 0.15s ease;
+    }
+    .plot-group:hover .plot-rect {
+      filter: brightness(0.92);
+      stroke-width: 2.5;
+    }
+    .plot-group.dimmed {
+      opacity: 0.2;
+    }
+    .plot-group.selected .plot-rect {
+      stroke: #0f172a !important;
+      stroke-width: 3.2 !important;
+      filter: drop-shadow(0 0 5px rgba(15, 23, 42, 0.4));
+    }
+
+    @keyframes pulseMatch {
+      0%, 100% { filter: drop-shadow(0 0 2px rgba(212, 175, 55, 0.7)); }
+      50% { filter: drop-shadow(0 0 8px rgba(212, 175, 55, 1)); }
+    }
+    .plot-group.search-match .plot-rect {
+      stroke: #b45309 !important;
+      stroke-width: 2.6 !important;
+      animation: pulseMatch 1.5s infinite ease-in-out;
+    }
+
+    /* Status Colors for SVG */
+    .status-available .plot-rect {
+      fill: #d1fae5;
+      stroke: #10b981;
+    }
+    .status-available .plot-label {
+      fill: #065f46;
+    }
+
+    .status-sold .plot-rect {
+      fill: #fee2e2;
+      stroke: #ef4444;
+    }
+    .status-sold .plot-label {
+      fill: #991b1b;
+    }
+
+    .status-booked .plot-rect {
+      fill: #fef3c7;
+      stroke: #f59e0b;
+    }
+    .status-booked .plot-label {
+      fill: #92400e;
+    }
+
+    .status-reserved .plot-rect {
+      fill: #e0e7ff;
+      stroke: #4f46e5;
+    }
+    .status-reserved .plot-label {
+      fill: #3730a3;
+    }
+
+    /* Floating Tooltip */
+    #mapTooltip {
+      position: fixed;
+      z-index: 70;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.12s ease, transform 0.12s ease;
+    }
+    #mapTooltip.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Drawer Animation */
+    #inspectorBackdrop {
+      transition: opacity 0.2s ease;
+    }
+    #inspectorDrawer, #readOnlyDrawer {
+      transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* Toast Animation */
+    @keyframes slideInToast {
+      from { transform: translateY(16px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .toast-item {
+      animation: slideInToast 0.22s ease forwards;
+    }
+
+    /* Print Styles */
+    @media print {
+      body {
+        background: #ffffff !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      #mapContainerCard, #tableContainerCard {
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+      }
+      #sitePlanSvg {
+        max-height: 88vh !important;
+        width: 100% !important;
+      }
+      * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- ==================== EXECUTIVE HEADER ==================== -->
+  <header class="bg-slate-900 text-white border-b-2 border-[#d4af37] sticky top-0 z-40 shadow-md">
+    <div class="max-w-[1640px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand / Project Info -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#d4af37] to-amber-600 flex items-center justify-center text-slate-950 font-extrabold text-lg shadow-inner shrink-0">
+          GC
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 id="hdrColonyName" class="text-base sm:text-lg font-bold tracking-tight text-white">Grover Colony</h1>
+            <span id="hdrLandBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#d4af37]/20 text-[#f3d474] border border-[#d4af37]/40">
+              4.695 Acres • 105 Units
+            </span>
+            <!-- Live Cloud Sync Status Badge -->
+            <span id="syncStatusBadge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1.5" title="Real-time cloud synchronization status">
+              <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+              <span id="syncText">Connecting...</span>
+            </span>
+            <span id="lastSyncedTime" class="text-[10px] text-slate-400 hidden sm:inline"></span>
+          </div>
+          <p class="text-xs text-slate-300 mt-0.5">
+            <span id="hdrLocation">Vill. Gholumajra, Teh. Dera Bassi, Distt. S.A.S Nagar (Mohali)</span>
+            &nbsp;|&nbsp;
+            <span id="hdrPromoter" class="text-[#e8c967] font-medium">Parveen Promoters &amp; Developers</span>
+          </p>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="flex items-center gap-1.5 flex-wrap no-print">
+        <!-- Google Drive & Sheets Quick Access -->
+        <a id="hdrMasterSheetLink" href="https://docs.google.com/spreadsheets/d/1kP9jdgEVU_LMwfGSr78FuGf1ifTaE16ytnS1NR6vJoM/edit" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-700/90 hover:bg-emerald-600 text-white border border-emerald-500/40 transition flex items-center gap-1.5 shadow-sm" title="Open Master Google Sheet">
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-8 14H7v-2h4v2zm0-4H7v-2h4v2zm0-4H7V7h4v2zm6 8h-4v-2h4v2zm0-4h-4v-2h4v2zm0-4h-4V7h4v2z"/></svg>
+          <span class="hidden sm:inline">Open Master Sheet</span>
+          <span class="sm:hidden">Sheet</span>
+        </a>
+
+        <a id="hdrDriveFolderLink" href="https://drive.google.com/drive/folders/1f5Nxp00DQadINA7utwjWoCOAPPKkpBh-" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-700/90 hover:bg-sky-600 text-white border border-sky-500/40 transition flex items-center gap-1.5 shadow-sm" title="Open Project Google Drive Folder">
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>
+          <span class="hidden sm:inline">Drive Folder</span>
+          <span class="sm:hidden">Drive</span>
+        </a>
+
+        <button id="btnDriveSyncHub" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/40 transition flex items-center gap-1.5 shadow-sm" title="Google Drive & Sheets 2-Way Sync Hub">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+          Drive Sync
+        </button>
+
+        <!-- Admin / View-Only Mode Toggle -->
+        <button id="btnUnlockAdmin" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#d4af37] hover:bg-amber-400 text-slate-950 transition flex items-center gap-1.5 shadow-sm">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+          Unlock Admin
+        </button>
+
+        <button id="btnLockAdmin" class="hidden px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5 shadow-sm" title="Switch back to safe Client View-Only mode">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z"/></svg>
+          Lock (View-Only)
+        </button>
+
+        <!-- Admin-Only Controls -->
+        <div id="adminHeaderControls" class="hidden flex items-center gap-1.5 flex-wrap">
+          <button id="btnUndo" disabled class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 border border-slate-700 transition flex items-center gap-1" title="Undo last edit">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
+            Undo
+          </button>
+
+          <button id="btnActivityLog" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-1">
+            <svg class="w-3.5 h-3.5 text-[#d4af37]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            Log
+          </button>
+
+          <button id="btnProjectSettings" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-1">
+            <svg class="w-3.5 h-3.5 text-[#d4af37]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            Settings
+          </button>
+
+          <button id="btnAddUnit" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 transition flex items-center gap-1 shadow-sm">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+            Add Unit
+          </button>
+
+          <button id="btnExportCsv" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+            CSV
+          </button>
+
+          <button id="btnBackupJson" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+            Backup
+          </button>
+
+          <label class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer">
+            Restore
+            <input type="file" id="inputRestoreJson" accept=".json" class="hidden" />
+          </label>
+        </div>
+
+        <!-- Always-Available Client-Safe Controls -->
+        <button id="btnCopyWhatsApp" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1 shadow-sm" title="Copy formatted availability list for WhatsApp">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
+          WhatsApp List
+        </button>
+
+        <button id="btnPrint" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          Print
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- VIEW-ONLY MODE BANNER -->
+  <div id="viewOnlyBanner" class="bg-slate-800 text-slate-200 text-xs px-4 py-1.5 text-center border-b border-slate-700 no-print">
+    <span class="font-semibold text-[#f3d474]">View-Only Mode (Client &amp; Broker Safe):</span>
+    Live inventory availability is synced in real time. Buyer details &amp; financial totals are hidden. Click <strong>Unlock Admin</strong> to edit.
+  </div>
+
+  <!-- ==================== MAIN WORKSPACE ==================== -->
+  <main class="flex-1 max-w-[1640px] w-full mx-auto px-4 sm:px-6 py-4 space-y-4">
+
+    <!-- KPI SUMMARY CARDS -->
+    <section id="kpiGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+      <!-- Total Units -->
+      <div class="bg-white rounded-xl p-3 border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Total Units</span>
+          <span class="w-2 h-2 rounded-full bg-slate-800"></span>
+        </div>
+        <div class="mt-1 flex items-baseline gap-1.5">
+          <span id="kpiTotalCount" class="text-xl font-extrabold text-slate-900">105</span>
+        </div>
+        <div id="kpiTotalArea" class="text-[11px] text-slate-500 mt-0.5 truncate">13,230.90 Sq.Yd</div>
+      </div>
+
+      <!-- Available -->
+      <div class="bg-white rounded-xl p-3 border border-emerald-200 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">Available</span>
+          <span class="w-2 h-2 rounded-full bg-[#10b981]"></span>
+        </div>
+        <div class="mt-1 flex items-baseline gap-1.5">
+          <span id="kpiAvailCount" class="text-xl font-extrabold text-emerald-700">105</span>
+          <span id="kpiAvailPct" class="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">100%</span>
+        </div>
+        <div id="kpiAvailArea" class="text-[11px] text-slate-500 mt-0.5 truncate">0 Sq.Yd</div>
+      </div>
+
+      <!-- Sold -->
+      <div class="bg-white rounded-xl p-3 border border-rose-200 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-rose-700">Sold</span>
+          <span class="w-2 h-2 rounded-full bg-[#ef4444]"></span>
+        </div>
+        <div class="mt-1 flex items-baseline gap-1.5">
+          <span id="kpiSoldCount" class="text-xl font-extrabold text-rose-700">0</span>
+          <span id="kpiSoldPct" class="text-[10px] font-semibold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded">0%</span>
+        </div>
+        <div id="kpiSoldArea" class="text-[11px] text-slate-500 mt-0.5 truncate">0 Sq.Yd</div>
+      </div>
+
+      <!-- Booked -->
+      <div class="bg-white rounded-xl p-3 border border-amber-200 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-amber-700">Booked</span>
+          <span class="w-2 h-2 rounded-full bg-[#f59e0b]"></span>
+        </div>
+        <div class="mt-1 flex items-baseline gap-1.5">
+          <span id="kpiBookedCount" class="text-xl font-extrabold text-amber-700">0</span>
+        </div>
+        <div id="kpiBookedArea" class="text-[11px] text-slate-500 mt-0.5 truncate">0 Sq.Yd</div>
+      </div>
+
+      <!-- Reserved -->
+      <div class="bg-white rounded-xl p-3 border border-indigo-200 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-indigo-700">Reserved</span>
+          <span class="w-2 h-2 rounded-full bg-[#4f46e5]"></span>
+        </div>
+        <div class="mt-1 flex items-baseline gap-1.5">
+          <span id="kpiReservedCount" class="text-xl font-extrabold text-indigo-700">0</span>
+        </div>
+        <div id="kpiReservedArea" class="text-[11px] text-slate-500 mt-0.5 truncate">0 Sq.Yd</div>
+      </div>
+
+      <!-- Admin Financial KPIs (Hidden in View-Only Mode) -->
+      <div class="admin-only-kpi hidden bg-white rounded-xl p-3 border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Sales Value</span>
+          <span class="text-xs font-bold text-[#b8860b]">₹</span>
+        </div>
+        <div class="mt-1">
+          <span id="kpiDealValue" class="text-lg font-extrabold text-slate-900">₹0</span>
+        </div>
+        <div id="kpiDealValueFull" class="text-[10px] text-slate-400 mt-0.5 truncate">₹0</div>
+      </div>
+
+      <div class="admin-only-kpi hidden bg-white rounded-xl p-3 border border-emerald-200 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">Collected</span>
+          <span class="text-xs font-bold text-emerald-600">₹</span>
+        </div>
+        <div class="mt-1">
+          <span id="kpiCollectedValue" class="text-lg font-extrabold text-emerald-700">₹0</span>
+        </div>
+        <div id="kpiCollectedFull" class="text-[10px] text-slate-400 mt-0.5 truncate">₹0</div>
+      </div>
+
+      <div class="admin-only-kpi hidden bg-white rounded-xl p-3 border border-rose-200 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-rose-700">Balance Due</span>
+          <span class="text-xs font-bold text-rose-600">₹</span>
+        </div>
+        <div class="mt-1">
+          <span id="kpiBalanceValue" class="text-lg font-extrabold text-rose-700">₹0</span>
+        </div>
+        <div id="kpiBalanceFull" class="text-[10px] text-slate-400 mt-0.5 truncate">₹0</div>
+      </div>
+    </section>
+
+    <!-- PROGRESS BAR -->
+    <section class="bg-white rounded-xl px-4 py-2.5 border border-slate-200 shadow-sm">
+      <div class="flex items-center justify-between text-xs font-medium text-slate-600 mb-1.5 flex-wrap gap-2">
+        <span class="font-semibold text-slate-800">Inventory Absorption Progress</span>
+        <div class="flex items-center gap-4 flex-wrap text-[11px]">
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#10b981]"></span>Available</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#ef4444]"></span>Sold</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#f59e0b]"></span>Booked</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#4f46e5]"></span>Reserved</span>
+        </div>
+      </div>
+      <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden flex">
+        <div id="barSold" class="bg-[#ef4444] h-full transition-all duration-300" style="width: 0%"></div>
+        <div id="barBooked" class="bg-[#f59e0b] h-full transition-all duration-300" style="width: 0%"></div>
+        <div id="barReserved" class="bg-[#4f46e5] h-full transition-all duration-300" style="width: 0%"></div>
+        <div id="barAvailable" class="bg-[#10b981] h-full transition-all duration-300" style="width: 100%"></div>
+      </div>
+    </section>
+
+    <!-- FILTER & VIEW TOOLBAR -->
+    <section class="bg-white rounded-xl p-3 border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-2.5 no-print">
+      <div class="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
+        <!-- Search -->
+        <div class="relative flex-1 min-w-[190px] max-w-xs">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+          <input id="searchInput" type="text" placeholder="Search Plot #, Block, Facing..." class="w-full pl-9 pr-3 py-1.5 text-xs sm:text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-slate-900" />
+        </div>
+
+        <!-- Status Pills -->
+        <div class="flex items-center bg-slate-100 p-1 rounded-lg text-xs font-medium" id="statusFilterPills">
+          <button data-status="all" class="status-pill px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-sm">All</button>
+          <button data-status="Available" class="status-pill px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900">Available</button>
+          <button data-status="Sold" class="status-pill px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900">Sold</button>
+          <button data-status="Booked" class="status-pill px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900">Booked</button>
+          <button data-status="Reserved" class="status-pill px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900">Reserved</button>
+        </div>
+
+        <!-- Category Dropdown -->
+        <select id="categoryFilter" class="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900">
+          <option value="all">All Categories</option>
+          <option value="Residential">Residential</option>
+          <option value="Showroom">Showrooms</option>
+          <option value="Hotel">Hotel Site</option>
+        </select>
+
+        <!-- Block/Zone Dropdown -->
+        <select id="zoneFilter" class="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900">
+          <option value="all">All Blocks / Zones</option>
+          <option value="North Strip (71–81)">North Strip (71–81)</option>
+          <option value="West Column (15–34)">West Column (15–34)</option>
+          <option value="Central Block 1 (59–70)">Central Block 1 (59–70)</option>
+          <option value="Central Block 2 (47–58)">Central Block 2 (47–58)</option>
+          <option value="Central Block 3 (35–46)">Central Block 3 (35–46)</option>
+          <option value="East Column (82–101)">East Column (82–101)</option>
+          <option value="South Strip (8–14)">South Strip (8–14)</option>
+          <option value="Commercial NH-200">Commercial NH-200</option>
+          <option value="Custom">Custom Added</option>
+        </select>
+      </div>
+
+      <!-- View Switcher -->
+      <div class="flex items-center bg-slate-100 p-1 rounded-lg text-xs font-semibold" id="viewSwitcher">
+        <button data-view="split" class="view-btn px-3 py-1.5 rounded-md bg-slate-900 text-white shadow-sm">Split View</button>
+        <button data-view="map" class="view-btn px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900">Map View</button>
+        <button data-view="table" class="view-btn px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900">Table View</button>
+      </div>
+    </section>
+
+    <!-- BULK UPDATE BAR (Admin Mode only, shown when checkboxes selected) -->
+    <section id="bulkActionBar" class="hidden bg-slate-900 text-white rounded-xl px-4 py-2.5 shadow-md flex flex-wrap items-center justify-between gap-3 no-print border border-[#d4af37]/50">
+      <div class="flex items-center gap-2 text-xs font-semibold">
+        <span id="bulkSelectedCount" class="px-2 py-0.5 rounded-full bg-[#d4af37] text-slate-950 font-bold">0</span>
+        <span>units selected</span>
+        <button id="btnClearSelection" class="ml-2 text-slate-300 hover:text-white underline text-[11px]">Clear</button>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <select id="bulkStatusSelect" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-white focus:outline-none">
+          <option value="">-- Change Status --</option>
+          <option value="Available">Available</option>
+          <option value="Sold">Sold</option>
+          <option value="Booked">Booked</option>
+          <option value="Reserved">Reserved</option>
+        </select>
+        <input id="bulkRateInput" type="number" min="0" step="100" placeholder="Rate / Sq.Yd (₹)" class="w-36 px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-white placeholder-slate-400 focus:outline-none" />
+        <input id="bulkBrokerInput" type="text" placeholder="Broker / Dealer" class="w-36 px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-white placeholder-slate-400 focus:outline-none" />
+        <button id="btnApplyBulk" class="px-3.5 py-1.5 rounded-lg bg-[#d4af37] hover:bg-amber-400 text-slate-950 font-bold transition">
+          Apply to Selected
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== WORKSPACE (MAP + TABLE) ==================== -->
+    <section id="workspaceGrid" class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+      <!-- INTERACTIVE SITE PLAN MAP CARD -->
+      <div id="mapContainerCard" class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+        <!-- Map Toolbar -->
+        <div class="px-4 py-2.5 border-b border-slate-200 bg-slate-50/80 flex flex-wrap items-center justify-between gap-2 no-print">
+          <!-- Quick-Paint Mode Selector (Admin Mode Only) -->
+          <div id="quickModeBar" class="hidden flex items-center gap-1 bg-white border border-slate-200 p-1 rounded-lg text-[11px] font-semibold shadow-sm flex-wrap">
+            <button data-mode="inspect" class="mode-btn px-2.5 py-1 rounded-md bg-slate-900 text-white">Inspect &amp; Edit</button>
+            <button data-mode="Available" class="mode-btn px-2 py-1 rounded-md text-emerald-700 hover:bg-emerald-50">Mark Available</button>
+            <button data-mode="Sold" class="mode-btn px-2 py-1 rounded-md text-rose-700 hover:bg-rose-50">Mark Sold</button>
+            <button data-mode="Booked" class="mode-btn px-2 py-1 rounded-md text-amber-700 hover:bg-amber-50">Mark Booked</button>
+            <button data-mode="Reserved" class="mode-btn px-2 py-1 rounded-md text-indigo-700 hover:bg-indigo-50">Mark Reserved</button>
+          </div>
+
+          <div id="viewOnlyMapHint" class="text-xs font-semibold text-slate-600 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            Click any plot to inspect live details
+          </div>
+
+          <!-- Zoom Controls -->
+          <div class="flex items-center gap-1 bg-white border border-slate-200 p-1 rounded-lg text-xs font-bold shadow-sm">
+            <button id="btnZoomOut" class="w-7 h-6 flex items-center justify-center rounded hover:bg-slate-100 text-slate-700" title="Zoom Out">−</button>
+            <span id="zoomLabel" class="px-1.5 text-[11px] font-semibold text-slate-600 min-w-[40px] text-center">100%</span>
+            <button id="btnZoomIn" class="w-7 h-6 flex items-center justify-center rounded hover:bg-slate-100 text-slate-700" title="Zoom In">+</button>
+            <button id="btnZoomFit" class="px-2 h-6 flex items-center justify-center rounded hover:bg-slate-100 text-[11px] font-semibold text-slate-600 border-l border-slate-200 ml-0.5" title="Reset Zoom">Fit</button>
+          </div>
+        </div>
+
+        <!-- SVG Map Viewport -->
+        <div id="svgScrollViewport" class="p-3 bg-slate-50 overflow-auto max-h-[820px] flex justify-center items-start">
+          <div id="svgZoomWrapper" style="width: 100%; max-width: 720px; transition: width 0.15s ease;">
+            <svg id="sitePlanSvg" viewBox="0 0 840 1245" class="w-full h-auto select-none bg-white rounded-xl border border-slate-200 shadow-inner">
+              <!-- Rendered dynamically by JS -->
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- INVENTORY TABLE CARD -->
+      <div id="tableContainerCard" class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+        <div class="px-4 py-2.5 border-b border-slate-200 bg-slate-50/80 flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">Inventory Register</h2>
+            <p id="tableCountLabel" class="text-[11px] text-slate-500">Showing 105 of 105 units</p>
+          </div>
+          <div id="tableSubHint" class="text-[11px] text-slate-500 no-print">
+            Click any row to view details
+          </div>
+        </div>
+
+        <div class="overflow-x-auto max-h-[820px] overflow-y-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead id="inventoryTableHead" class="bg-slate-100 text-slate-600 uppercase text-[10px] font-semibold sticky top-0 z-10 border-b border-slate-200">
+              <!-- Rendered dynamically based on Admin vs View-Only mode -->
+            </thead>
+            <tbody id="inventoryTableBody" class="divide-y divide-slate-100">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- ==================== FLOATING MAP TOOLTIP ==================== -->
+  <div id="mapTooltip" class="bg-slate-900/95 text-white rounded-xl px-3.5 py-2.5 shadow-xl border border-slate-700 text-xs max-w-[250px]"></div>
+
+  <!-- ==================== SHARED DRAWER BACKDROP ==================== -->
+  <div id="inspectorBackdrop" class="fixed inset-0 bg-slate-900/45 backdrop-blur-[1px] z-50 hidden opacity-0"></div>
+
+  <!-- ==================== READ-ONLY UNIT CARD DRAWER (VIEW-ONLY MODE) ==================== -->
+  <aside id="readOnlyDrawer" class="fixed top-0 right-0 h-full w-full max-w-md bg-white shadow-2xl z-50 translate-x-full flex flex-col border-l border-slate-200">
+    <div class="px-5 py-4 bg-slate-900 text-white flex items-start justify-between border-b-2 border-[#d4af37]">
+      <div>
+        <div class="flex items-center gap-2">
+          <h3 id="roTitle" class="text-lg font-bold">Plot #45</h3>
+          <span id="roCategoryBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-700 text-slate-200">Residential</span>
+        </div>
+        <p id="roZone" class="text-xs text-[#e8c967] mt-0.5">Central Block 3</p>
+      </div>
+      <button id="btnCloseReadOnly" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">✕</button>
+    </div>
+    <div id="roBody" class="flex-1 overflow-y-auto p-5 space-y-4">
+      <!-- Populated dynamically -->
+    </div>
+    <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+      <span class="text-[11px] text-slate-500">Live Inventory Status</span>
+      <button id="btnCloseReadOnlyFooter" class="px-4 py-2 rounded-lg text-xs font-bold bg-slate-900 text-white hover:bg-slate-800">Close</button>
+    </div>
+  </aside>
+
+  <!-- ==================== FULL UNIT EDITOR DRAWER (ADMIN MODE) ==================== -->
+  <aside id="inspectorDrawer" class="fixed top-0 right-0 h-full w-full max-w-lg bg-white shadow-2xl z-50 translate-x-full flex flex-col border-l border-slate-200">
+    <!-- Drawer Header -->
+    <div class="px-5 py-3.5 bg-slate-900 text-white flex items-start justify-between border-b-2 border-[#d4af37]">
+      <div>
+        <div class="flex items-center gap-2">
+          <h3 id="drawerTitle" class="text-lg font-bold">Plot #45</h3>
+          <span id="drawerCategoryBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-700 text-slate-200">Residential</span>
+        </div>
+        <p class="text-xs text-[#e8c967] mt-0.5">Admin Editor • Changes save &amp; sync automatically</p>
+      </div>
+      <button id="btnCloseDrawer" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">✕</button>
+    </div>
+
+    <!-- Drawer Body -->
+    <form id="inspectorForm" class="flex-1 overflow-y-auto p-5 space-y-4">
+      <input type="hidden" id="editUnitId" />
+
+      <!-- 1. Status Selector -->
+      <div>
+        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Unit Status</label>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2" id="drawerStatusBtns">
+          <button type="button" data-status="Available" class="drawer-status-btn py-2 px-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+            <span class="w-2.5 h-2.5 rounded-full bg-[#10b981]"></span> Available
+          </button>
+          <button type="button" data-status="Sold" class="drawer-status-btn py-2 px-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+            <span class="w-2.5 h-2.5 rounded-full bg-[#ef4444]"></span> Sold
+          </button>
+          <button type="button" data-status="Booked" class="drawer-status-btn py-2 px-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+            <span class="w-2.5 h-2.5 rounded-full bg-[#f59e0b]"></span> Booked
+          </button>
+          <button type="button" data-status="Reserved" class="drawer-status-btn py-2 px-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+            <span class="w-2.5 h-2.5 rounded-full bg-[#4f46e5]"></span> Reserved
+          </button>
+        </div>
+      </div>
+
+      <!-- 2. Editable Unit Specifications -->
+      <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 space-y-3">
+        <div class="text-[11px] font-bold text-slate-700 uppercase tracking-wider">Unit Specifications</div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">Plot / Unit #</label>
+            <input id="editLabel" type="text" required class="w-full px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-slate-900" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">Category</label>
+            <select id="editCategory" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-slate-900">
+              <option value="Residential">Residential</option>
+              <option value="Showroom">Showroom</option>
+              <option value="Hotel">Hotel</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">Area (Sq. Yds.)</label>
+            <input id="editAreaSqYd" type="number" step="0.01" min="0" required class="w-full px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-slate-900" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">Dimensions</label>
+            <input id="editDimensions" type="text" placeholder="20'-0&quot; × 45'-0&quot;" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-slate-900" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">Block / Zone</label>
+            <input id="editZone" type="text" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-slate-900" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">Facing / Tags</label>
+            <input id="editFacing" type="text" placeholder="e.g. Corner, Park Facing" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-slate-900" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Pricing & Deal Calculation (Rate, PLC %, Discount) -->
+      <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold text-slate-700 uppercase tracking-wider">Pricing &amp; Deal Value (₹)</span>
+          <span id="editTotalPriceDisplay" class="text-sm font-extrabold text-slate-900">₹0</span>
+        </div>
+        <div class="grid grid-cols-3 gap-2.5">
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">Rate / Sq.Yd (₹)</label>
+            <input id="editRate" type="number" min="0" step="100" placeholder="0" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-slate-900" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">PLC (%)</label>
+            <input id="editPlcPct" type="number" min="0" max="100" step="0.5" placeholder="0" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-slate-900" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">Discount (₹)</label>
+            <input id="editDiscount" type="number" min="0" step="1000" placeholder="0" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-slate-900" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-200 text-xs">
+          <div>
+            <span class="text-[10px] text-slate-500 block">Base + PLC</span>
+            <span id="calcBasePlcVal" class="font-semibold text-slate-700">₹0</span>
+          </div>
+          <div>
+            <span class="text-[10px] text-slate-500 block">Total Deal</span>
+            <span id="calcDealVal" class="font-bold text-slate-900">₹0</span>
+          </div>
+          <div>
+            <span class="text-[10px] text-slate-500 block">Received</span>
+            <span id="calcReceivedVal" class="font-bold text-emerald-700">₹0</span>
+          </div>
+          <div>
+            <span class="text-[10px] text-slate-500 block">Balance Due</span>
+            <span id="calcBalanceVal" class="font-bold text-rose-700">₹0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. Buyer & Deal Info -->
+      <div class="grid grid-cols-2 gap-2.5">
+        <div>
+          <label class="block text-[11px] font-medium text-slate-700 mb-1">Buyer / Party Name</label>
+          <input id="editBuyerName" type="text" placeholder="e.g. Rajesh Sharma" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-slate-900" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-medium text-slate-700 mb-1">Buyer Phone</label>
+          <input id="editPhone" type="tel" placeholder="e.g. 98140-XXXXX" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-slate-900" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-medium text-slate-700 mb-1">Broker / Dealer Name</label>
+          <input id="editExecutive" type="text" placeholder="e.g. Amit Verma" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-slate-900" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-medium text-slate-700 mb-1">Booking / Sale Date</label>
+          <input id="editDealDate" type="date" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-slate-900" />
+        </div>
+      </div>
+
+      <!-- 5. Multi-Installment Payment Ledger -->
+      <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold text-slate-700 uppercase tracking-wider">Payment Ledger (Installments)</span>
+          <span id="paymentCountBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">0 entries</span>
+        </div>
+
+        <div id="paymentsList" class="space-y-1.5 max-h-36 overflow-y-auto"></div>
+
+        <div class="pt-2 border-t border-slate-200 grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+          <input id="payDate" type="date" class="px-2 py-1 text-[11px] rounded-md border border-slate-300 bg-white" />
+          <input id="payAmount" type="number" min="0" step="1000" placeholder="Amount ₹" class="px-2 py-1 text-[11px] rounded-md border border-slate-300 bg-white" />
+          <select id="payMode" class="px-2 py-1 text-[11px] rounded-md border border-slate-300 bg-white">
+            <option value="Cash">Cash</option>
+            <option value="Bank Transfer">Bank Transfer</option>
+            <option value="Cheque">Cheque</option>
+            <option value="UPI">UPI</option>
+          </select>
+          <select id="payLabel" class="px-2 py-1 text-[11px] rounded-md border border-slate-300 bg-white">
+            <option value="Token">Token</option>
+            <option value="Agreement">Agreement</option>
+            <option value="Installment">Installment</option>
+            <option value="Registry">Registry</option>
+            <option value="Final Payment">Final Payment</option>
+          </select>
+          <input id="payRef" type="text" placeholder="Ref / Chq #" class="px-2 py-1 text-[11px] rounded-md border border-slate-300 bg-white" />
+          <button type="button" id="btnAddPayment" class="px-2.5 py-1 rounded-md text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition">
+            + Add Payment
+          </button>
+        </div>
+      </div>
+
+      <!-- 6. Google Drive Document Link & Notes / Remarks -->
+      <div class="bg-sky-50/70 rounded-xl p-3.5 border border-sky-200 space-y-2">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <label class="text-[11px] font-bold text-sky-900 uppercase tracking-wider flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 text-sky-600" viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6zm-1 7V3.5L18.5 9H13z"/></svg>
+            Google Drive Document Link
+          </label>
+          <a id="drawerBrowseDriveFolder" href="https://drive.google.com/drive/folders/1f5Nxp00DQadINA7utwjWoCOAPPKkpBh-" target="_blank" rel="noopener noreferrer" class="text-[10px] font-semibold text-sky-700 hover:text-sky-900 underline">
+            Browse Project Drive Folder ↗
+          </a>
+        </div>
+        <div class="flex gap-1.5 flex-wrap sm:flex-nowrap">
+          <input id="editDriveDocLink" type="url" placeholder="https://drive.google.com/file/d/... (Registry, Allotment, KYC)" class="flex-1 min-w-[160px] px-2.5 py-1.5 text-xs rounded-lg border border-sky-300 bg-white focus:outline-none focus:ring-2 focus:ring-sky-700" />
+          <label id="btnUploadPlotDriveLabel" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition whitespace-nowrap flex items-center gap-1 cursor-pointer" title="Upload PDF or image directly to your Google Drive folder">
+            <span>⬆ Upload</span>
+            <input id="inputUploadPlotDriveDoc" type="file" accept=".pdf,image/*,.doc,.docx,.xls,.xlsx" class="hidden" />
+          </label>
+          <a id="btnOpenPlotDriveDoc" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-700 text-white transition whitespace-nowrap flex items-center gap-1">
+            Open ↗
+          </a>
+        </div>
+        <div id="uploadDriveStatus" class="hidden text-[10px] font-semibold text-sky-800 bg-sky-100/80 px-2.5 py-1 rounded-md"></div>
+      </div>
+
+      <div>
+        <label class="block text-[11px] font-medium text-slate-700 mb-1">Notes / Remarks</label>
+        <textarea id="editRemarks" rows="2" placeholder="Registry date, special terms..." class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-slate-900"></textarea>
+      </div>
+    </form>
+
+    <!-- Drawer Footer -->
+    <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 flex-wrap">
+      <div class="flex items-center gap-1.5">
+        <button type="button" id="btnResetUnit" class="px-3 py-2 rounded-lg text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition">
+          Reset to Available
+        </button>
+        <button type="button" id="btnDeleteCustomUnit" class="hidden px-3 py-2 rounded-lg text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 transition">
+          Delete Unit
+        </button>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" id="btnCancelDrawer" class="px-3 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200 transition">Cancel</button>
+        <button type="submit" form="inspectorForm" class="px-5 py-2 rounded-lg text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 shadow-sm transition">
+          Save &amp; Sync Live
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ==================== ADMIN PIN UNLOCK MODAL ==================== -->
+  <div id="pinModal" class="fixed inset-0 bg-slate-900/55 backdrop-blur-[2px] z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-xs w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between border-b-2 border-[#d4af37]">
+        <h3 class="text-sm font-bold flex items-center gap-2">
+          <svg class="w-4 h-4 text-[#d4af37]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+          Unlock Admin Edit Mode
+        </h3>
+        <button id="btnClosePin" class="p-1 rounded-lg text-slate-400 hover:text-white">✕</button>
+      </div>
+      <form id="pinForm" class="p-5 space-y-3 text-center">
+        <p class="text-xs text-slate-600">Enter Admin PIN to edit plots, record payments, and sync updates live.</p>
+        <input id="pinInput" type="password" inputmode="numeric" maxlength="8" placeholder="••••" required class="w-full text-center tracking-[0.5em] text-lg font-bold px-3 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-slate-900" />
+        <p id="pinError" class="hidden text-xs font-semibold text-rose-600">Incorrect PIN. Please try again.</p>
+        <p class="text-[11px] text-slate-400">Default PIN: <span class="font-semibold text-slate-600">1234</span> (changeable in Settings)</p>
+        <div class="flex gap-2 pt-1">
+          <button type="button" id="btnCancelPin" class="flex-1 py-2 rounded-lg text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200">Cancel</button>
+          <button type="submit" class="flex-1 py-2 rounded-lg text-xs font-bold text-slate-950 bg-[#d4af37] hover:bg-amber-400">Unlock</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== PROJECT SETTINGS MODAL ==================== -->
+  <div id="settingsModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
+      <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between border-b-2 border-[#d4af37]">
+        <h3 class="text-sm font-bold">Project Settings &amp; Security</h3>
+        <button id="btnCloseSettings" class="p-1 rounded-lg text-slate-400 hover:text-white">✕</button>
+      </div>
+      <form id="settingsForm" class="p-5 space-y-3 text-xs overflow-y-auto">
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">Colony / Project Name</label>
+          <input id="setColonyName" type="text" required class="w-full px-3 py-2 rounded-lg border border-slate-300" />
+        </div>
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">Location</label>
+          <input id="setLocation" type="text" required class="w-full px-3 py-2 rounded-lg border border-slate-300" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Total Land Area</label>
+            <input id="setTotalLand" type="text" required class="w-full px-3 py-2 rounded-lg border border-slate-300" />
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Promoter Name</label>
+            <input id="setPromoter" type="text" required class="w-full px-3 py-2 rounded-lg border border-slate-300" />
+          </div>
+        </div>
+
+        <!-- Default Rates -->
+        <div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-200">
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Default Residential Rate (₹/Sq.Yd)</label>
+            <input id="setResRate" type="number" min="0" step="100" class="w-full px-3 py-2 rounded-lg border border-slate-300" />
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Default Commercial Rate (₹/Sq.Yd)</label>
+            <input id="setComRate" type="number" min="0" step="100" class="w-full px-3 py-2 rounded-lg border border-slate-300" />
+          </div>
+        </div>
+        <button type="button" id="btnApplyDefaultRates" class="w-full py-2 rounded-lg text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 transition">
+          Apply Default Rates to All Available Units
+        </button>
+
+        <!-- Security & View-Only Privacy -->
+        <div class="pt-2 border-t border-slate-200 space-y-2.5">
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Admin PIN (4–8 digits)</label>
+            <input id="setAdminPin" type="text" minlength="4" maxlength="8" required class="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono font-bold" />
+          </div>
+          <label class="flex items-center gap-2.5 cursor-pointer bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+            <input id="setShowPricesViewOnly" type="checkbox" class="rounded border-slate-300 w-4 h-4" />
+            <span class="font-medium text-slate-700">Show Plot Rates &amp; Prices in View-Only Mode</span>
+          </label>
+          <label class="flex items-center gap-2.5 cursor-pointer bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+            <input id="setShowDriveDocsViewOnly" type="checkbox" class="rounded border-slate-300 w-4 h-4" />
+            <span class="font-medium text-slate-700">Show Per-Plot Drive Document Links in View-Only Mode</span>
+          </label>
+        </div>
+
+        <!-- Danger Zone -->
+        <div class="pt-2 border-t border-slate-200 flex items-center justify-between">
+          <button type="button" id="btnResetAllFromSettings" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200">
+            Reset Master Data
+          </button>
+          <div class="flex gap-2">
+            <button type="button" id="btnCancelSettings" class="px-3.5 py-2 rounded-lg font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200">Cancel</button>
+            <button type="submit" class="px-4 py-2 rounded-lg font-bold text-white bg-slate-900 hover:bg-slate-800">Save Settings</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== ADD CUSTOM UNIT MODAL ==================== -->
+  <div id="addUnitModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between border-b-2 border-[#d4af37]">
+        <h3 class="text-sm font-bold">Add Custom Plot / Unit</h3>
+        <button id="btnCloseAddUnit" class="p-1 rounded-lg text-slate-400 hover:text-white">✕</button>
+      </div>
+      <form id="addUnitForm" class="p-5 space-y-3 text-xs">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Plot / Unit Number *</label>
+            <input id="newUnitLabel" type="text" required placeholder="e.g. 100B or SR-10" class="w-full px-3 py-2 rounded-lg border border-slate-300" />
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Category</label>
+            <select id="newUnitCategory" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
+              <option value="Residential">Residential</option>
+              <option value="Showroom">Showroom</option>
+              <option value="Hotel">Hotel</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Area (Sq. Yds.) *</label>
+            <input id="newUnitArea" type="number" step="0.01" min="1" required placeholder="100" class="w-full px-3 py-2 rounded-lg border border-slate-300" />
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Dimensions</label>
+            <input id="newUnitDims" type="text" placeholder="20'-0&quot; × 45'-0&quot;" class="w-full px-3 py-2 rounded-lg border border-slate-300" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Block / Zone</label>
+            <input id="newUnitZone" type="text" value="Custom" class="w-full px-3 py-2 rounded-lg border border-slate-300" />
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Facing / Tags</label>
+            <input id="newUnitFacing" type="text" placeholder="e.g. Corner" class="w-full px-3 py-2 rounded-lg border border-slate-300" />
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="btnCancelAddUnit" class="px-3.5 py-2 rounded-lg font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-lg font-bold text-slate-950 bg-[#d4af37] hover:bg-amber-400">Add &amp; Sync Unit</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== CLOUD ACTIVITY LOG MODAL ==================== -->
+  <div id="activityModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[80vh]">
+      <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between border-b-2 border-[#d4af37]">
+        <div>
+          <h3 class="text-sm font-bold">Live Cloud Activity Log</h3>
+          <p class="text-[11px] text-slate-300">Real-time audit trail synced across all team devices</p>
+        </div>
+        <button id="btnCloseActivity" class="p-1 rounded-lg text-slate-400 hover:text-white">✕</button>
+      </div>
+      <div id="activityLogList" class="p-4 overflow-y-auto divide-y divide-slate-100 text-xs flex-1"></div>
+    </div>
+  </div>
+
+  <!-- ==================== CONFIRM RESET MODAL ==================== -->
+  <div id="confirmModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full shadow-2xl border border-slate-200 p-5 space-y-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+        </div>
+        <div>
+          <h3 class="text-sm font-bold text-slate-900">Reset All Inventory Data?</h3>
+          <p class="text-xs text-slate-500 mt-0.5">All 105 units will reset to "Available" across connected devices and custom units will be removed.</p>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button id="btnCancelReset" class="px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200">Cancel</button>
+        <button id="btnConfirmReset" class="px-3.5 py-2 rounded-lg text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700">Yes, Reset All</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== GOOGLE DRIVE & SHEETS SYNC HUB MODAL ==================== -->
+  <div id="driveHubModal" class="fixed inset-0 bg-slate-900/55 backdrop-blur-[2px] z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between border-b-2 border-[#d4af37]">
+        <div>
+          <h3 class="text-sm font-bold flex items-center gap-2">
+            <svg class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-8 14H7v-2h4v2zm0-4H7v-2h4v2zm0-4H7V7h4v2zm6 8h-4v-2h4v2zm0-4h-4v-2h4v2zm0-4h-4V7h4v2z"/></svg>
+            Google Drive &amp; Google Sheets Live Bridge
+          </h3>
+          <p class="text-[11px] text-slate-300">Direct HTML ↔ Google Drive Folder Sync, JSON Backups, File Uploads &amp; Master Sheet</p>
+        </div>
+        <button id="btnCloseDriveHub" class="p-1 rounded-lg text-slate-400 hover:text-white">✕</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4 text-xs">
+        <!-- Quick Access Project Files in Drive -->
+        <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 space-y-2.5">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-600">Linked Google Drive Resources</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <a id="hubMasterSheetLink" href="https://docs.google.com/spreadsheets/d/1kP9jdgEVU_LMwfGSr78FuGf1ifTaE16ytnS1NR6vJoM/edit" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between p-2.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 font-semibold transition">
+              <span>📊 Master Inventory Sheet</span>
+              <span class="text-[10px] font-bold">Open ↗</span>
+            </a>
+            <a id="hubDriveFolderLink" href="https://drive.google.com/drive/folders/1f5Nxp00DQadINA7utwjWoCOAPPKkpBh-" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between p-2.5 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-900 font-semibold transition">
+              <span>📁 Grover Colony Drive Folder</span>
+              <span class="text-[10px] font-bold">Open ↗</span>
+            </a>
+            <a href="https://drive.google.com/file/d/1LKxuYE2ByqKT6zetmKD3T4r-4vOJz1oL/view?usp=drivesdk" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between p-2.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 font-semibold transition">
+              <span>🗺️ Official Layout Plan PDF</span>
+              <span class="text-[10px] font-bold">View ↗</span>
+            </a>
+            <a href="https://drive.google.com/file/d/1PG3z0KBb3npTa3zs1OEAYtsbJ-Uzbl1B/view?usp=drivesdk" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between p-2.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-900 font-semibold transition">
+              <span>📐 Official Khasra Plan PDF</span>
+              <span class="text-[10px] font-bold">View ↗</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- 2-Way Google Drive & Sheets Live Sync Configuration -->
+        <div class="bg-white rounded-xl p-4 border border-slate-200 space-y-3">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-700">HTML ↔ Google Drive Bridge Connection</span>
+            <span id="sheetSyncStatusPill" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">Not Connected</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-medium text-slate-600 mb-1">Master Google Sheet URL</label>
+              <input id="driveSheetUrlInput" type="url" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-slate-600 mb-1">Project Drive Folder URL</label>
+              <input id="driveFolderUrlInput" type="url" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">Google Drive Bridge Web App URL (Apps Script Deployment URL)</label>
+            <input id="driveWebAppUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-mono" />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <label class="flex items-center gap-2 cursor-pointer bg-slate-50 p-2 rounded-lg border border-slate-200">
+              <input id="driveAutoSyncToggle" type="checkbox" class="rounded border-slate-300 w-4 h-4" />
+              <span class="font-medium text-slate-700">Auto-Save to Drive &amp; Sheet on every edit</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer bg-slate-50 p-2 rounded-lg border border-slate-200">
+              <input id="driveAutoLoadToggle" type="checkbox" class="rounded border-slate-300 w-4 h-4" />
+              <span class="font-medium text-slate-700">Auto-Pull live data from Drive on open</span>
+            </label>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 pt-1">
+            <button type="button" id="btnSaveDriveConfig" class="px-3.5 py-2 rounded-lg font-bold bg-slate-900 hover:bg-slate-800 text-white transition">
+              Save Drive Config
+            </button>
+            <button type="button" id="btnPullFromSheet" class="px-3.5 py-2 rounded-lg font-semibold bg-sky-600 hover:bg-sky-700 text-white transition">
+              Pull Live from Drive
+            </button>
+            <button type="button" id="btnPushToSheet" class="px-3.5 py-2 rounded-lg font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition">
+              Push All to Drive &amp; Sheet
+            </button>
+            <button type="button" id="btnCopyConnectedLink" class="px-3.5 py-2 rounded-lg font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 transition" title="Copy a website link that auto-connects visitors to your live Google Drive data">
+              🔗 Copy Live Share Link
+            </button>
+          </div>
+          <p id="driveAdminHint" class="hidden text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5">
+            Unlock Admin Mode to change Drive URLs or push changes. You can still browse linked files above.
+          </p>
+        </div>
+
+        <!-- Live Google Drive Folder Browser -->
+        <div class="bg-sky-50/60 rounded-xl p-3.5 border border-sky-200 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-sky-900">Files Inside Your Google Drive Folder</span>
+            <button type="button" id="btnLoadDriveFiles" class="px-3 py-1 rounded-md text-[11px] font-bold bg-sky-700 hover:bg-sky-800 text-white transition">
+              ↻ Load Drive Files
+            </button>
+          </div>
+          <div id="driveFolderFilesList" class="bg-white rounded-lg border border-sky-200 divide-y divide-slate-100 max-h-40 overflow-y-auto text-[11px]">
+            <div class="p-3 text-slate-400 text-center">Connect your Drive Bridge Web App URL above and click "Load Drive Files" to browse files directly from Google Drive.</div>
+          </div>
+        </div>
+
+        <!-- Built-in Google Drive & Sheets Apps Script Connector -->
+        <div class="bg-slate-900 text-slate-100 rounded-xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-[#f3d474]">Google Drive + Sheets Bridge Script (One-Time 60s Setup)</span>
+            <button type="button" id="btnCopyAppsScript" class="px-3 py-1 rounded-md text-[11px] font-bold bg-[#d4af37] hover:bg-amber-400 text-slate-950 transition">
+              Copy Script
+            </button>
+          </div>
+          <ol class="text-[11px] text-slate-300 list-decimal list-inside space-y-1">
+            <li>Open your <strong>Master Inventory Sheet</strong> → click <strong>Extensions → Apps Script</strong>.</li>
+            <li>Delete existing code, paste the script below, and click <strong>Save (Ctrl+S)</strong>.</li>
+            <li>Click <strong>Deploy → New deployment</strong> → Type: <strong>Web app</strong> → Execute as: <strong>Me</strong> → Who has access: <strong>Anyone</strong>.</li>
+            <li>Click <strong>Deploy</strong>, authorize Google Drive &amp; Sheets access, and copy the <strong>Web App URL</strong>.</li>
+            <li>Paste that URL in the box above, click <strong>Save Drive Config</strong>, and click <strong>Push All to Drive &amp; Sheet</strong>!</li>
+          </ol>
+          <textarea id="appsScriptCodeBox" readonly rows="8" class="w-full p-2.5 rounded-lg bg-slate-950 text-emerald-300 font-mono text-[10px] border border-slate-700 focus:outline-none"></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST CONTAINER ==================== -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none no-print"></div>
+
+  <!-- ==================== FIREBASE & APPLICATION SCRIPT ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore, doc, setDoc, deleteDoc, onSnapshot,
+      collection, getDocs, writeBatch, addDoc
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. DEFAULT PROJECT SETTINGS & 105-UNIT MASTER DATASET (OFFICIAL LAYOUT)
+    // =========================================================================
+    const DEFAULT_MASTER_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1kP9jdgEVU_LMwfGSr78FuGf1ifTaE16ytnS1NR6vJoM/edit';
+    const DEFAULT_DRIVE_FOLDER_URL = 'https://drive.google.com/drive/folders/1f5Nxp00DQadINA7utwjWoCOAPPKkpBh-';
+    const DEFAULT_DRIVE_FOLDER_ID = '1f5Nxp00DQadINA7utwjWoCOAPPKkpBh-';
+    // Optional: Paste your deployed Apps Script Web App URL here before publishing to Netlify/GitHub so all visitors auto-sync!
+    const DEFAULT_GOOGLE_WEB_APP_URL = '';
+    const LOCAL_STORAGE_KEY = 'grover_colony_inventory_cloud_fallback_v2';
+
+    function getDefaultProject() {
+      return {
+        colonyName: 'Grover Colony',
+        location: 'Vill. Gholumajra, Teh. Dera Bassi, Distt. S.A.S Nagar (Mohali)',
+        totalLand: '4.695 Acres',
+        promoter: 'Parveen Promoters & Developers',
+        defaultResRate: 0,
+        defaultComRate: 0,
+        adminPin: '1234',
+        showPricesInViewOnly: false,
+        showDriveDocsInViewOnly: false,
+        googleSheetUrl: DEFAULT_MASTER_SHEET_URL,
+        googleDriveFolderUrl: DEFAULT_DRIVE_FOLDER_URL,
+        googleWebAppUrl: DEFAULT_GOOGLE_WEB_APP_URL,
+        autoSyncSheet: true,
+        autoLoadFromDrive: true
+      };
+    }
+
+    function buildInitialInventory() {
+      const units = [];
+      let order = 1;
+
+      const addUnit = (id, label, category, zone, dimensions, areaSqYd, facing = '') => {
+        units.push({
+          id,
+          label,
+          sortOrder: order++,
+          category,
+          zone,
+          dimensions,
+          areaSqYd: Number(areaSqYd),
+          facing,
+          isCustom: false,
+          status: 'Available',
+          ratePerSqYd: 0,
+          plcPct: 0,
+          discount: 0,
+          buyerName: '',
+          phone: '',
+          executive: '',
+          dealDate: '',
+          payments: [],
+          driveDocLink: '',
+          remarks: ''
+        });
+      };
+
+      // 1. North Strip (71–81) — 11 plots
+      addUnit('P-71', '71', 'Residential', 'North Strip (71–81)', `20'-9" × 45'-0"`, 103.75, 'Corner');
+      for (let p = 72; p <= 81; p++) {
+        addUnit(`P-${p}`, `${p}`, 'Residential', 'North Strip (71–81)', `21'-4.5" × 45'-0"`, 106.87, p === 81 ? 'Near Temple' : 'South Facing');
+      }
+
+      // 2. West 60' Wide Road Column (34 down to 15) — 20 plots
+      for (let p = 34; p >= 27; p--) {
+        addUnit(`P-${p}`, `${p}`, 'Residential', 'West Column (15–34)', `20'-0" × 45'-0"`, 100.00, p === 34 ? "Corner • 60' Road" : "60' Road");
+      }
+      for (let p = 26; p >= 16; p--) {
+        addUnit(`P-${p}`, `${p}`, 'Residential', 'West Column (15–34)', `20'-5" × 45'-0"`, 102.22, "60' Road");
+      }
+      addUnit('P-15', '15', 'Residential', 'West Column (15–34)', `20'-6" × 45'-0"`, 102.50, "Corner • 60' Road");
+
+      // 3. Central Block 1 (top center): 65–70 / 64–59
+      const cb1 = 'Central Block 1 (59–70)';
+      [65, 66, 67, 68, 69, 70].forEach((p, idx) => {
+        const isWest = idx === 0, isEast = idx === 5;
+        addUnit(`P-${p}`, `${p}`, 'Residential', cb1, isWest ? `23'-6" × 45'-0"` : isEast ? `23'-9" × 45'-0"` : `20'-0" × 45'-0"`, isWest ? 117.50 : isEast ? 118.75 : 100.00, (isWest || isEast) ? 'Corner' : '');
+      });
+      [64, 63, 62, 61, 60, 59].forEach((p, idx) => {
+        const isWest = idx === 0, isEast = idx === 5;
+        addUnit(`P-${p}`, `${p}`, 'Residential', cb1, isWest ? `23'-6" × 45'-0"` : isEast ? `23'-9" × 45'-0"` : `20'-0" × 45'-0"`, isWest ? 117.50 : isEast ? 118.75 : 100.00, (isWest || isEast) ? 'Corner' : '');
+      });
+
+      // 4. Central Block 2 (middle center): 58–53 / 47–52
+      const cb2 = 'Central Block 2 (47–58)';
+      [58, 57, 56, 55, 54, 53].forEach((p, idx) => {
+        const isWest = idx === 0, isEast = idx === 5;
+        addUnit(`P-${p}`, `${p}`, 'Residential', cb2, isWest ? `23'-6" × 45'-0"` : isEast ? `23'-9" × 45'-0"` : `20'-0" × 45'-0"`, isWest ? 117.50 : isEast ? 118.75 : 100.00, (isWest || isEast) ? 'Corner' : '');
+      });
+      [47, 48, 49, 50, 51, 52].forEach((p, idx) => {
+        const isWest = idx === 0, isEast = idx === 5;
+        addUnit(`P-${p}`, `${p}`, 'Residential', cb2, isWest ? `23'-6" × 45'-0"` : isEast ? `23'-9" × 45'-0"` : `20'-0" × 45'-0"`, isWest ? 117.50 : isEast ? 118.75 : 100.00, (isWest || isEast) ? 'Corner' : '');
+      });
+
+      // 5. Central Block 3 (lower center): 46–41 / 35–40
+      const cb3 = 'Central Block 3 (35–46)';
+      [46, 45, 44, 43, 42, 41].forEach((p, idx) => {
+        const isWest = idx === 0, isEast = idx === 5;
+        addUnit(`P-${p}`, `${p}`, 'Residential', cb3, isWest ? `23'-6" × 45'-0"` : isEast ? `23'-9" × 45'-0"` : `20'-0" × 45'-0"`, isWest ? 117.50 : isEast ? 118.75 : 100.00, (isWest || isEast) ? 'Corner' : '');
+      });
+      [35, 36, 37, 38, 39, 40].forEach((p, idx) => {
+        const isWest = idx === 0, isEast = idx === 5;
+        addUnit(`P-${p}`, `${p}`, 'Residential', cb3, isWest ? `23'-6" × 45'-0"` : isEast ? `23'-9" × 45'-0"` : `20'-0" × 45'-0"`, isWest ? 117.50 : isEast ? 118.75 : 100.00, (isWest || isEast) ? 'Corner • Park Facing' : 'Park Facing');
+      });
+
+      // 6. East Column (82–101) — 21 plots
+      const east = 'East Column (82–101)';
+      addUnit('P-82', '82', 'Residential', east, `25'-9" × 45'-0"`, 128.75, 'Corner');
+      for (let p = 83; p <= 100; p++) {
+        addUnit(`P-${p}`, `${p}`, 'Residential', east, `20'-0" × 45'-0"`, 100.00, 'West Facing');
+      }
+      addUnit('P-100A', '100A', 'Residential', east, `20'-0" × 45'-0"`, 100.00, 'West Facing');
+      addUnit('P-101', '101', 'Residential', east, `25'-3" × 45'-0"`, 126.25, 'Corner');
+
+      // 7. South Residential Strip (14–8) — 7 plots
+      const south = 'South Strip (8–14)';
+      addUnit('P-14', '14', 'Residential', south, `As Per Site`, 127.47, 'Corner');
+      for (let p = 13; p >= 8; p--) {
+        addUnit(`P-${p}`, `${p}`, 'Residential', south, `21'-6" × 45'-0"`, 107.50, 'South/North Facing');
+      }
+
+      // 8. Commercial Units (10 total)
+      const com = 'Commercial NH-200';
+      addUnit('SR-1', 'SR-1', 'Showroom', com, `19'-0" × 86'-0"`, 162.44, 'Corner • NH-200');
+      for (let s = 2; s <= 8; s++) {
+        addUnit(`SR-${s}`, `SR-${s}`, 'Showroom', com, `16'-6" × 86'-0"`, 157.67, 'NH-200 Facing');
+      }
+      addUnit('SR-9', 'SR-9', 'Showroom', com, `As Per Site`, 140.38, 'Corner • NH-200');
+      addUnit('HOTEL', 'HOTEL SITE', 'Hotel', com, `96'-0" × 186'-0"`, 1984.00, 'Corner • NH-200');
+
+      return units;
+    }
+
+    // =========================================================================
+    // 2. STATE, LOCAL FALLBACK & FIREBASE SETUP
+    // =========================================================================
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'grover-colony-app';
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let isCloudConnected = false;
+
+    const state = {
+      project: getDefaultProject(),
+      inventory: buildInitialInventory(),
+      activityLog: []
+    };
+
+    const ui = {
+      isAdmin: false, // Starts safely in View-Only Mode
+      search: '',
+      statusFilter: 'all',
+      categoryFilter: 'all',
+      zoneFilter: 'all',
+      view: 'split',
+      quickMode: 'inspect',
+      selectedUnitId: null,
+      selectedIds: new Set(),
+      sortKey: 'sortOrder',
+      sortDir: 'asc',
+      zoom: 100
+    };
+
+    let undoStack = [];
+    let drawerPayments = [];
+    let drawerStatus = 'Available';
+
+    // LocalStorage Fallback (keeps edits saved when offline / standalone)
+    function loadLocalState() {
+      try {
+        const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.inventory) && parsed.inventory.length > 0) {
+          state.inventory = parsed.inventory;
+        }
+        if (parsed && parsed.project) {
+          state.project = Object.assign(getDefaultProject(), parsed.project);
+        }
+        if (parsed && Array.isArray(parsed.activityLog)) {
+          state.activityLog = parsed.activityLog;
+        }
+      } catch (err) {
+        console.warn('Local cache read skipped:', err);
+      }
+    }
+
+    function saveLocalState() {
+      try {
+        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify({
+          project: state.project,
+          inventory: state.inventory,
+          activityLog: state.activityLog.slice(0, 60)
+        }));
+      } catch (err) {
+        console.warn('Local cache write skipped:', err);
+      }
+    }
+
+    // Firestore Path Helpers
+    const getUnitsCol = () => collection(db, 'artifacts', appId, 'public', 'data', 'units');
+    const getUnitDoc = (id) => doc(db, 'artifacts', appId, 'public', 'data', 'units', id);
+    const getSettingsDoc = () => doc(db, 'artifacts', appId, 'public', 'data', 'meta', 'settings');
+    const getActivityCol = () => collection(db, 'artifacts', appId, 'public', 'data', 'activityLog');
+
+    function setSyncBadge(status, label) {
+      const badge = document.getElementById('syncStatusBadge');
+      const dot = document.getElementById('syncDot');
+      const text = document.getElementById('syncText');
+      const timeEl = document.getElementById('lastSyncedTime');
+
+      if (status === 'online') {
+        badge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+        text.textContent = label || 'Online Live Sync';
+        const now = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        timeEl.textContent = `Synced ${now}`;
+      } else if (status === 'syncing') {
+        badge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1.5';
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+        text.textContent = label || 'Syncing...';
+      } else {
+        badge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30 flex items-center gap-1.5';
+        dot.className = 'w-2 h-2 rounded-full bg-sky-400';
+        text.textContent = label || 'Local Auto-Save';
+      }
+    }
+
+    async function initCloudSync() {
+      loadLocalState();
+
+      // Check if a live Google Drive Bridge URL was provided in the page URL (?driveSync=...)
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const paramUrl = params.get('driveSync');
+        if (paramUrl && paramUrl.startsWith('https://script.google.com/')) {
+          state.project.googleWebAppUrl = paramUrl.trim();
+          state.project.autoLoadFromDrive = true;
+          saveLocalState();
+        }
+      } catch (e) {
+        console.warn('URL param check skipped:', e);
+      }
+
+      if (!state.project.googleWebAppUrl && DEFAULT_GOOGLE_WEB_APP_URL) {
+        state.project.googleWebAppUrl = DEFAULT_GOOGLE_WEB_APP_URL;
+      }
+
+      renderAll();
+
+      // If Google Drive Bridge URL is configured and autoLoadFromDrive is enabled, pull live data from Google Drive
+      if (state.project.googleWebAppUrl && state.project.autoLoadFromDrive) {
+        pullFromGoogleSheet(true);
+      }
+
+      try {
+        if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+          if (!state.project.googleWebAppUrl) {
+            setSyncBadge('offline', 'Local Auto-Save');
+          }
+          return;
+        }
+
+        let firebaseConfig = null;
+        if (typeof __firebase_config === 'string' && __firebase_config.trim()) {
+          firebaseConfig = JSON.parse(__firebase_config);
+        } else if (typeof __firebase_config === 'object' && __firebase_config !== null) {
+          firebaseConfig = __firebase_config;
+        }
+
+        if (!firebaseConfig || !firebaseConfig.apiKey) {
+          if (!state.project.googleWebAppUrl) {
+            setSyncBadge('offline', 'Local Auto-Save');
+          }
+          return;
+        }
+
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        setSyncBadge('syncing', 'Authenticating...');
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          currentUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+        }
+
+        if (!currentUser) {
+          setSyncBadge('offline', 'Local Auto-Save');
+          return;
+        }
+
+        isCloudConnected = true;
+        setSyncBadge('syncing', 'Loading Cloud Data...');
+
+        const existingSnap = await getDocs(getUnitsCol());
+        if (existingSnap.empty) {
+          setSyncBadge('syncing', 'Seeding 105 Units...');
+          const initialUnits = buildInitialInventory();
+          const batch = writeBatch(db);
+          initialUnits.forEach(u => batch.set(getUnitDoc(u.id), u));
+          batch.set(getSettingsDoc(), getDefaultProject());
+          await batch.commit();
+          await pushActivityLog('Initialized 105 official Grover Colony units in Cloud.');
+        }
+
+        onSnapshot(getUnitsCol(), (snap) => {
+          const list = [];
+          snap.forEach(d => list.push(d.data()));
+          if (list.length > 0) {
+            state.inventory = list;
+            saveLocalState();
+          }
+          setSyncBadge('online', 'Online Live Sync');
+          renderAll();
+        }, (err) => {
+          console.error('Units listener error:', err);
+          setSyncBadge('offline', 'Local Auto-Save');
+        });
+
+        onSnapshot(getSettingsDoc(), (snap) => {
+          if (snap.exists()) {
+            state.project = Object.assign(getDefaultProject(), snap.data());
+            saveLocalState();
+            renderAll();
+          }
+        }, (err) => {
+          console.error('Settings listener error:', err);
+        });
+
+        onSnapshot(getActivityCol(), (snap) => {
+          const logs = [];
+          snap.forEach(d => logs.push(d.data()));
+          logs.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+          state.activityLog = logs.slice(0, 60);
+          renderActivityLogList();
+        }, (err) => {
+          console.error('Activity log listener error:', err);
+        });
+
+      } catch (err) {
+        console.error('Cloud init failed:', err);
+        setSyncBadge('offline', 'Local Auto-Save');
+        renderAll();
+      }
+    }
+
+    // Cloud / Local Write Helpers
+    async function saveUnitToCloud(unit) {
+      const idx = state.inventory.findIndex(u => u.id === unit.id);
+      if (idx >= 0) state.inventory[idx] = unit;
+      else state.inventory.push(unit);
+      saveLocalState();
+
+      if (!isCloudConnected || !currentUser) {
+        renderAll();
+      } else {
+        setSyncBadge('syncing', 'Syncing...');
+        await setDoc(getUnitDoc(unit.id), unit);
+      }
+      if (state.project.autoSyncSheet && state.project.googleWebAppUrl) {
+        pushAllToGoogleSheet(true);
+      }
+    }
+
+    async function deleteUnitFromCloud(unitId) {
+      state.inventory = state.inventory.filter(u => u.id !== unitId);
+      saveLocalState();
+
+      if (!isCloudConnected || !currentUser) {
+        renderAll();
+      } else {
+        setSyncBadge('syncing', 'Syncing...');
+        await deleteDoc(getUnitDoc(unitId));
+      }
+      if (state.project.autoSyncSheet && state.project.googleWebAppUrl) {
+        pushAllToGoogleSheet(true);
+      }
+    }
+
+    async function saveSettingsToCloud(settings) {
+      state.project = Object.assign(getDefaultProject(), settings);
+      saveLocalState();
+      if (!isCloudConnected || !currentUser) {
+        renderAll();
+      } else {
+        setSyncBadge('syncing', 'Syncing...');
+        await setDoc(getSettingsDoc(), state.project);
+      }
+    }
+
+    async function pushActivityLog(text) {
+      const entry = {
+        text,
+        timestamp: Date.now(),
+        time: new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+      };
+      if (!isCloudConnected || !currentUser) {
+        state.activityLog.unshift(entry);
+        if (state.activityLog.length > 60) state.activityLog.length = 60;
+        saveLocalState();
+        renderActivityLogList();
+        return;
+      }
+      try {
+        await addDoc(getActivityCol(), entry);
+      } catch (err) {
+        console.error('Activity log write failed:', err);
+      }
+    }
+
+    // =========================================================================
+    // 2B. GOOGLE DRIVE & SHEETS 2-WAY BRIDGE CONNECTOR
+    // =========================================================================
+    const APPS_SCRIPT_CODE = [
+      "// Grover Colony Inventory — Direct Google Drive & Google Sheets Bridge",
+      "const SHEET_NAME = 'Inventory';",
+      "const DRIVE_FOLDER_ID = '1f5Nxp00DQadINA7utwjWoCOAPPKkpBh-';",
+      "const JSON_BACKUP_NAME = 'Grover_Colony_Live_Inventory.json';",
+      "const DOCS_SUBFOLDER_NAME = 'Plot Documents';",
+      "const HEADERS = [",
+      "  'id','label','sortOrder','category','zone','dimensions','areaSqYd','facing',",
+      "  'status','ratePerSqYd','plcPct','discount','totalValue','received','balance',",
+      "  'buyerName','phone','executive','dealDate','driveDocLink','remarks','paymentsJson','isCustom'",
+      "];",
+      "",
+      "function jsonResponse(obj) {",
+      "  return ContentService.createTextOutput(JSON.stringify(obj))",
+      "    .setMimeType(ContentService.MimeType.JSON);",
+      "}",
+      "",
+      "function getProjectFolder() {",
+      "  try { return DriveApp.getFolderById(DRIVE_FOLDER_ID); }",
+      "  catch (e) { return DriveApp.getRootFolder(); }",
+      "}",
+      "",
+      "function getOrCreateDocsFolder() {",
+      "  const parent = getProjectFolder();",
+      "  const it = parent.getFoldersByName(DOCS_SUBFOLDER_NAME);",
+      "  return it.hasNext() ? it.next() : parent.createFolder(DOCS_SUBFOLDER_NAME);",
+      "}",
+      "",
+      "function getOrCreateSheet() {",
+      "  const ss = SpreadsheetApp.getActiveSpreadsheet();",
+      "  let sh = ss.getSheetByName(SHEET_NAME);",
+      "  if (!sh) sh = ss.insertSheet(SHEET_NAME);",
+      "  if (sh.getLastRow() === 0) {",
+      "    sh.appendRow(HEADERS);",
+      "    sh.getRange(1, 1, 1, HEADERS.length).setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');",
+      "    sh.setFrozenRows(1);",
+      "  }",
+      "  return sh;",
+      "}",
+      "",
+      "function saveDriveJsonSnapshot(units) {",
+      "  const folder = getProjectFolder();",
+      "  const content = JSON.stringify({ updatedAt: new Date().toISOString(), units: units }, null, 2);",
+      "  const files = folder.getFilesByName(JSON_BACKUP_NAME);",
+      "  if (files.hasNext()) {",
+      "    const f = files.next();",
+      "    f.setContent(content);",
+      "    return f.getUrl();",
+      "  }",
+      "  const created = folder.createFile(JSON_BACKUP_NAME, content, MimeType.PLAIN_TEXT);",
+      "  return created.getUrl();",
+      "}",
+      "",
+      "function doGet(e) {",
+      "  const action = (e && e.parameter && e.parameter.action) ? e.parameter.action : 'pull';",
+      "  if (action === 'listFiles') {",
+      "    const folder = getProjectFolder();",
+      "    const list = [];",
+      "    const collect = function(fldr, tag) {",
+      "      const it = fldr.getFiles();",
+      "      while (it.hasNext()) {",
+      "        const f = it.next();",
+      "        list.push({",
+      "          id: f.getId(), name: f.getName(), url: f.getUrl(),",
+      "          mimeType: f.getMimeType(), folder: tag,",
+      "          updated: f.getLastUpdated().toISOString()",
+      "        });",
+      "      }",
+      "    };",
+      "    collect(folder, 'Main Folder');",
+      "    const subIt = folder.getFoldersByName(DOCS_SUBFOLDER_NAME);",
+      "    if (subIt.hasNext()) collect(subIt.next(), DOCS_SUBFOLDER_NAME);",
+      "    list.sort(function(a, b) { return b.updated.localeCompare(a.updated); });",
+      "    return jsonResponse({ status: 'ok', files: list });",
+      "  }",
+      "",
+      "  const sh = getOrCreateSheet();",
+      "  const data = sh.getDataRange().getValues();",
+      "  if (data.length <= 1) {",
+      "    // Fallback: try reading JSON snapshot from Google Drive folder",
+      "    const folder = getProjectFolder();",
+      "    const files = folder.getFilesByName(JSON_BACKUP_NAME);",
+      "    if (files.hasNext()) {",
+      "      try {",
+      "        const snap = JSON.parse(files.next().getBlob().getDataAsString());",
+      "        return jsonResponse({ status: 'ok', source: 'drive-json', units: snap.units || [] });",
+      "      } catch (err) {}",
+      "    }",
+      "    return jsonResponse({ status: 'ok', source: 'sheet', units: [] });",
+      "  }",
+      "  const hdrs = data[0];",
+      "  const units = [];",
+      "  for (let i = 1; i < data.length; i++) {",
+      "    const row = data[i];",
+      "    if (!row[0]) continue;",
+      "    const obj = {};",
+      "    hdrs.forEach(function(h, idx) { obj[h] = row[idx]; });",
+      "    let payments = [];",
+      "    try { payments = obj.paymentsJson ? JSON.parse(obj.paymentsJson) : []; } catch (err) {}",
+      "    units.push({",
+      "      id: String(obj.id), label: String(obj.label || ''), sortOrder: Number(obj.sortOrder) || i,",
+      "      category: String(obj.category || 'Residential'), zone: String(obj.zone || ''),",
+      "      dimensions: String(obj.dimensions || ''), areaSqYd: Number(obj.areaSqYd) || 0,",
+      "      facing: String(obj.facing || ''), status: String(obj.status || 'Available'),",
+      "      ratePerSqYd: Number(obj.ratePerSqYd) || 0, plcPct: Number(obj.plcPct) || 0,",
+      "      discount: Number(obj.discount) || 0, buyerName: String(obj.buyerName || ''),",
+      "      phone: String(obj.phone || ''), executive: String(obj.executive || ''),",
+      "      dealDate: String(obj.dealDate || ''), driveDocLink: String(obj.driveDocLink || ''),",
+      "      remarks: String(obj.remarks || ''), payments: payments, isCustom: String(obj.isCustom) === 'true'",
+      "    });",
+      "  }",
+      "  return jsonResponse({ status: 'ok', source: 'sheet', units: units });",
+      "}",
+      "",
+      "function doPost(e) {",
+      "  const payload = JSON.parse(e.postData.contents);",
+      "  if (payload.action === 'uploadFile') {",
+      "    const docsFolder = getOrCreateDocsFolder();",
+      "    const bytes = Utilities.base64Decode(payload.base64Data);",
+      "    const blob = Utilities.newBlob(bytes, payload.mimeType || 'application/octet-stream', payload.fileName);",
+      "    const file = docsFolder.createFile(blob);",
+      "    try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (err) {}",
+      "    return jsonResponse({ status: 'ok', fileId: file.getId(), fileName: file.getName(), url: file.getUrl() });",
+      "  }",
+      "",
+      "  const units = payload.units || [];",
+      "  const sh = getOrCreateSheet();",
+      "  sh.clearContents();",
+      "  const rows = [HEADERS];",
+      "  units.forEach(function(u) {",
+      "    const base = (Number(u.areaSqYd) || 0) * (Number(u.ratePerSqYd) || 0);",
+      "    const total = Math.max(0, Math.round(base + (base * (Number(u.plcPct) || 0) / 100) - (Number(u.discount) || 0)));",
+      "    const recd = (u.payments || []).reduce(function(s, p) { return s + (Number(p.amount) || 0); }, 0);",
+      "    const bal = Math.max(0, total - recd);",
+      "    rows.push([",
+      "      u.id, u.label, u.sortOrder || 0, u.category, u.zone, u.dimensions, u.areaSqYd, u.facing || '',",
+      "      u.status, u.ratePerSqYd || 0, u.plcPct || 0, u.discount || 0, total, recd, bal,",
+      "      u.buyerName || '', u.phone || '', u.executive || '', u.dealDate || '', u.driveDocLink || '',",
+      "      u.remarks || '', JSON.stringify(u.payments || []), Boolean(u.isCustom)",
+      "    ]);",
+      "  });",
+      "  sh.getRange(1, 1, rows.length, HEADERS.length).setValues(rows);",
+      "  sh.getRange(1, 1, 1, HEADERS.length).setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');",
+      "  sh.setFrozenRows(1);",
+      "  const driveBackupUrl = saveDriveJsonSnapshot(units);",
+      "  return jsonResponse({ status: 'ok', updated: units.length, driveBackupUrl: driveBackupUrl });",
+      "}"
+    ].join('\n');
+
+    async function pushAllToGoogleSheet(silent = false) {
+      const url = (state.project.googleWebAppUrl || '').trim();
+      if (!url) {
+        if (!silent) showToast('Enter your Google Drive Bridge Web App URL first.', 'warning');
+        return;
+      }
+      const pill = document.getElementById('sheetSyncStatusPill');
+      if (pill) {
+        pill.textContent = 'Saving to Drive & Sheet...';
+        pill.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800';
+      }
+      if (!isCloudConnected) setSyncBadge('syncing', 'Saving to Google Drive...');
+      try {
+        const sorted = [...state.inventory].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'syncAll', units: sorted })
+        });
+        const json = await res.json();
+        if (json && json.status === 'ok') {
+          if (pill) {
+            pill.textContent = `Drive & Sheet Synced (${json.updated || sorted.length})`;
+            pill.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+          }
+          if (!isCloudConnected) setSyncBadge('online', 'Google Drive Live');
+          if (!silent) {
+            await pushActivityLog(`Saved ${sorted.length} units to Google Drive JSON & Master Sheet`);
+            showToast(`Synced ${sorted.length} units to Google Drive & Sheet!`, 'success');
+          }
+        } else {
+          throw new Error('Unexpected response');
+        }
+      } catch (err) {
+        console.error('Push to Drive/Sheet error:', err);
+        if (pill) {
+          pill.textContent = 'Sync Error';
+          pill.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800';
+        }
+        if (!isCloudConnected) setSyncBadge('offline', 'Drive Sync Error');
+        if (!silent) showToast('Could not reach Drive Web App URL. Ensure deployment access is "Anyone".', 'error');
+      }
+    }
+
+    async function pullFromGoogleSheet(silent = false) {
+      const url = (state.project.googleWebAppUrl || '').trim();
+      if (!url) {
+        if (!silent) showToast('Enter your Google Drive Bridge Web App URL first.', 'warning');
+        return;
+      }
+      const pill = document.getElementById('sheetSyncStatusPill');
+      if (pill) {
+        pill.textContent = 'Pulling from Drive...';
+        pill.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800';
+      }
+      if (!isCloudConnected) setSyncBadge('syncing', 'Loading Google Drive...');
+      try {
+        const sep = url.includes('?') ? '&' : '?';
+        const res = await fetch(`${url}${sep}action=pull&t=${Date.now()}`);
+        const json = await res.json();
+        if (json && json.status === 'ok' && Array.isArray(json.units)) {
+          if (json.units.length === 0) {
+            if (pill) {
+              pill.textContent = 'Connected (Drive Empty)';
+              pill.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+            }
+            if (!isCloudConnected) setSyncBadge('online', 'Google Drive Ready');
+            if (!silent) showToast('Connected! Click "Push All to Drive & Sheet" to save initial 105 units.', 'info');
+            return;
+          }
+          if (isCloudConnected && currentUser) {
+            const batch = writeBatch(db);
+            json.units.forEach(u => batch.set(getUnitDoc(u.id), u));
+            await batch.commit();
+          } else {
+            state.inventory = json.units;
+            saveLocalState();
+            renderAll();
+            setSyncBadge('online', 'Google Drive Live');
+          }
+          if (pill) {
+            pill.textContent = `Drive Live (${json.units.length} units)`;
+            pill.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+          }
+          if (!silent) {
+            await pushActivityLog(`Pulled ${json.units.length} live units from Google Drive`);
+            showToast(`Loaded ${json.units.length} live units from Google Drive!`, 'success');
+          }
+        } else {
+          throw new Error('Invalid JSON from Drive Bridge');
+        }
+      } catch (err) {
+        console.error('Pull from Drive error:', err);
+        if (pill) {
+          pill.textContent = 'Connection Failed';
+          pill.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800';
+        }
+        if (!isCloudConnected) setSyncBadge('offline', 'Local Auto-Save');
+        if (!silent) showToast('Failed to pull from Google Drive. Check Web App URL & permissions.', 'error');
+      }
+    }
+
+    async function loadGoogleDriveFolderFiles() {
+      const url = (state.project.googleWebAppUrl || '').trim();
+      const box = document.getElementById('driveFolderFilesList');
+      if (!url) {
+        showToast('Save your Google Drive Bridge Web App URL first.', 'warning');
+        return;
+      }
+      box.innerHTML = '<div class="p-3 text-sky-700 text-center font-medium">Loading files from Google Drive...</div>';
+      try {
+        const sep = url.includes('?') ? '&' : '?';
+        const res = await fetch(`${url}${sep}action=listFiles&t=${Date.now()}`);
+        const json = await res.json();
+        if (json && json.status === 'ok' && Array.isArray(json.files)) {
+          if (json.files.length === 0) {
+            box.innerHTML = '<div class="p-3 text-slate-400 text-center">No files found in the Google Drive folder yet.</div>';
+            return;
+          }
+          box.innerHTML = json.files.map(f => `
+            <div class="px-3 py-2 flex items-center justify-between gap-2 hover:bg-slate-50">
+              <div class="min-w-0">
+                <div class="font-semibold text-slate-800 truncate">${escapeHtml(f.name)}</div>
+                <div class="text-[10px] text-slate-400">${escapeHtml(f.folder || 'Drive')} • ${f.updated ? new Date(f.updated).toLocaleDateString('en-IN') : ''}</div>
+              </div>
+              <a href="${escapeHtml(f.url)}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded bg-sky-50 hover:bg-sky-100 text-sky-700 font-bold border border-sky-200 whitespace-nowrap">
+                Open ↗
+              </a>
+            </div>
+          `).join('');
+          showToast(`Loaded ${json.files.length} files from Google Drive!`, 'success');
+        } else {
+          throw new Error('Unexpected file list response');
+        }
+      } catch (err) {
+        console.error('Drive file list error:', err);
+        box.innerHTML = '<div class="p-3 text-rose-600 text-center">Could not list Drive files. Make sure you deployed the latest Bridge Script.</div>';
+        showToast('Failed to load Drive folder files.', 'error');
+      }
+    }
+
+    async function uploadPlotFileToGoogleDrive(file, unitLabel) {
+      const url = (state.project.googleWebAppUrl || '').trim();
+      const statusEl = document.getElementById('uploadDriveStatus');
+      if (!url) {
+        showToast('Connect your Google Drive Bridge Web App URL in "Drive Sync" first.', 'warning');
+        return;
+      }
+      if (file.size > 4 * 1024 * 1024) {
+        showToast('Please select a file smaller than 4 MB for direct upload.', 'warning');
+        return;
+      }
+      statusEl.textContent = `Uploading "${file.name}" to Google Drive...`;
+      statusEl.classList.remove('hidden');
+
+      try {
+        const base64Data = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+          reader.onerror = () => reject(new Error('File read failed'));
+          reader.readAsDataURL(file);
+        });
+
+        const safePrefix = String(unitLabel || 'Plot').replace(/[^a-zA-Z0-9_-]/g, '_');
+        const uploadName = `${safePrefix}_${file.name}`;
+
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'uploadFile',
+            fileName: uploadName,
+            mimeType: file.type || 'application/octet-stream',
+            base64Data
+          })
+        });
+        const json = await res.json();
+        if (json && json.status === 'ok' && json.url) {
+          document.getElementById('editDriveDocLink').value = json.url;
+          updateDrawerDriveDocBtn();
+          statusEl.textContent = `Uploaded to Drive ("Plot Documents/${json.fileName}"). Click "Save & Sync Live" to attach.`;
+          showToast('File uploaded to Google Drive!', 'success');
+        } else {
+          throw new Error('Upload failed');
+        }
+      } catch (err) {
+        console.error('Drive upload error:', err);
+        statusEl.textContent = 'Upload failed. Ensure the latest Drive Bridge Script is deployed with "Anyone" access.';
+        showToast('Google Drive upload failed.', 'error');
+      }
+    }
+
+    // =========================================================================
+    // 3. CALCULATION, FORMAT & UTILITY HELPERS
+    // =========================================================================
+    function getUnitById(id) {
+      return state.inventory.find(u => u.id === id);
+    }
+
+    function calcUnitBasePlc(u) {
+      const base = (Number(u.areaSqYd) || 0) * (Number(u.ratePerSqYd) || 0);
+      const plc = base * ((Number(u.plcPct) || 0) / 100);
+      return Math.round(base + plc);
+    }
+
+    function calcUnitTotal(u) {
+      return Math.max(0, calcUnitBasePlc(u) - (Number(u.discount) || 0));
+    }
+
+    function calcUnitReceived(u) {
+      if (!Array.isArray(u.payments)) return 0;
+      return u.payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+    }
+
+    function formatINRFull(num) {
+      const n = Math.round(Number(num) || 0);
+      return '₹' + n.toLocaleString('en-IN');
+    }
+
+    function formatINR(num) {
+      const n = Number(num) || 0;
+      if (n >= 10000000) return '₹' + (n / 10000000).toFixed(2) + ' Cr';
+      if (n >= 100000) return '₹' + (n / 100000).toFixed(2) + ' L';
+      if (n >= 1000) return '₹' + (n / 1000).toFixed(1) + 'K';
+      return '₹' + Math.round(n).toLocaleString('en-IN');
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        success: 'bg-emerald-700 text-white border-emerald-500',
+        info: 'bg-slate-900 text-white border-slate-700',
+        warning: 'bg-amber-600 text-white border-amber-400',
+        error: 'bg-rose-700 text-white border-rose-500'
+      };
+      const el = document.createElement('div');
+      el.className = `toast-item pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg border text-xs font-semibold flex items-center gap-2 max-w-xs ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.2s ease';
+        setTimeout(() => el.remove(), 220);
+      }, 2800);
+    }
+
+    function pushUndo(action) {
+      undoStack.push(action);
+      if (undoStack.length > 25) undoStack.shift();
+      const btn = document.getElementById('btnUndo');
+      if (btn) btn.disabled = undoStack.length === 0;
+    }
+
+    function getStatusBadgeHtml(status) {
+      const map = {
+        Available: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+        Sold: 'bg-rose-100 text-rose-800 border-rose-200',
+        Booked: 'bg-amber-100 text-amber-800 border-amber-200',
+        Reserved: 'bg-indigo-100 text-indigo-800 border-indigo-200'
+      };
+      const dot = {
+        Available: 'bg-[#10b981]',
+        Sold: 'bg-[#ef4444]',
+        Booked: 'bg-[#f59e0b]',
+        Reserved: 'bg-[#4f46e5]'
+      };
+      return `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${map[status] || map.Available}">
+        <span class="w-1.5 h-1.5 rounded-full ${dot[status] || dot.Available}"></span>${escapeHtml(status)}
+      </span>`;
+    }
+
+    // =========================================================================
+    // 4. MODE & FILTER LOGIC
+    // =========================================================================
+    function applyModeUI() {
+      const isAdmin = ui.isAdmin;
+      document.getElementById('btnUnlockAdmin').classList.toggle('hidden', isAdmin);
+      document.getElementById('btnLockAdmin').classList.toggle('hidden', !isAdmin);
+      document.getElementById('adminHeaderControls').classList.toggle('hidden', !isAdmin);
+      document.getElementById('viewOnlyBanner').classList.toggle('hidden', isAdmin);
+      document.getElementById('quickModeBar').classList.toggle('hidden', !isAdmin);
+      document.getElementById('viewOnlyMapHint').classList.toggle('hidden', isAdmin);
+
+      document.querySelectorAll('.admin-only-kpi').forEach(el => el.classList.toggle('hidden', !isAdmin));
+      const kpiGrid = document.getElementById('kpiGrid');
+      kpiGrid.className = isAdmin
+        ? 'grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5'
+        : 'grid grid-cols-2 sm:grid-cols-5 gap-2.5';
+
+      document.getElementById('tableSubHint').textContent = isAdmin
+        ? 'Inline status edit • Checkboxes for bulk updates'
+        : 'Click any row to view unit details';
+
+      if (!isAdmin) {
+        ui.selectedIds.clear();
+        ui.quickMode = 'inspect';
+      }
+      renderAll();
+    }
+
+    function matchesFilters(u) {
+      if (ui.statusFilter !== 'all' && u.status !== ui.statusFilter) return false;
+      if (ui.categoryFilter !== 'all' && u.category !== ui.categoryFilter) return false;
+      if (ui.zoneFilter !== 'all' && u.zone !== ui.zoneFilter) return false;
+
+      const q = ui.search.trim().toLowerCase();
+      if (q) {
+        const hay = [
+          u.label, u.id, u.category, u.zone, u.facing, u.dimensions, u.status,
+          ui.isAdmin ? u.buyerName : '',
+          ui.isAdmin ? u.phone : '',
+          ui.isAdmin ? u.executive : ''
+        ].join(' ').toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    }
+
+    function getFilteredUnits() {
+      const list = state.inventory.filter(matchesFilters);
+      const dir = ui.sortDir === 'asc' ? 1 : -1;
+      list.sort((a, b) => {
+        let va, vb;
+        switch (ui.sortKey) {
+          case 'label':
+            return String(a.label).localeCompare(String(b.label), undefined, { numeric: true }) * dir;
+          case 'areaSqYd':
+            va = Number(a.areaSqYd) || 0; vb = Number(b.areaSqYd) || 0; return (va - vb) * dir;
+          case 'status':
+            return String(a.status).localeCompare(String(b.status)) * dir;
+          case 'total':
+            return (calcUnitTotal(a) - calcUnitTotal(b)) * dir;
+          case 'balance':
+            va = Math.max(0, calcUnitTotal(a) - calcUnitReceived(a));
+            vb = Math.max(0, calcUnitTotal(b) - calcUnitReceived(b));
+            return (va - vb) * dir;
+          default:
+            return ((Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0)) * dir;
+        }
+      });
+      return list;
+    }
+
+    // =========================================================================
+    // 5. RENDER HEADER, KPIs, ACTIVITY LOG & BULK BAR
+    // =========================================================================
+    function renderAll() {
+      renderProjectHeader();
+      renderKPIs();
+      renderSitePlanSvg();
+      renderTable();
+      updateBulkBar();
+      renderActivityLogList();
+    }
+
+    function renderProjectHeader() {
+      const p = state.project;
+      document.getElementById('hdrColonyName').textContent = p.colonyName || 'Grover Colony';
+      document.getElementById('hdrLandBadge').textContent = `${p.totalLand || '4.695 Acres'} • ${state.inventory.length} Units`;
+      document.getElementById('hdrLocation').textContent = p.location || '';
+      document.getElementById('hdrPromoter').textContent = p.promoter || '';
+
+      const sheetUrl = p.googleSheetUrl || DEFAULT_MASTER_SHEET_URL;
+      const folderUrl = p.googleDriveFolderUrl || DEFAULT_DRIVE_FOLDER_URL;
+      document.getElementById('hdrMasterSheetLink').href = sheetUrl;
+      document.getElementById('hdrDriveFolderLink').href = folderUrl;
+      document.getElementById('hubMasterSheetLink').href = sheetUrl;
+      document.getElementById('hubDriveFolderLink').href = folderUrl;
+      document.getElementById('drawerBrowseDriveFolder').href = folderUrl;
+
+      const pill = document.getElementById('sheetSyncStatusPill');
+      if (pill && pill.textContent === 'Not Connected' && p.googleWebAppUrl) {
+        pill.textContent = p.autoSyncSheet ? 'Auto-Sync Ready' : 'Web App Configured';
+        pill.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+      }
+    }
+
+    function renderKPIs() {
+      const inv = state.inventory;
+      const total = inv.length || 1;
+      let totalArea = 0;
+      let availCount = 0, availArea = 0;
+      let soldCount = 0, soldArea = 0;
+      let bookedCount = 0, bookedArea = 0;
+      let resCount = 0, resArea = 0;
+      let totalDeal = 0, totalCollected = 0, totalBalance = 0;
+
+      inv.forEach(u => {
+        const a = Number(u.areaSqYd) || 0;
+        totalArea += a;
+        if (u.status === 'Available') { availCount++; availArea += a; }
+        else if (u.status === 'Sold') { soldCount++; soldArea += a; }
+        else if (u.status === 'Booked') { bookedCount++; bookedArea += a; }
+        else if (u.status === 'Reserved') { resCount++; resArea += a; }
+
+        if (u.status !== 'Available') {
+          const deal = calcUnitTotal(u);
+          const recd = calcUnitReceived(u);
+          totalDeal += deal;
+          totalCollected += recd;
+          totalBalance += Math.max(0, deal - recd);
+        }
+      });
+
+      document.getElementById('kpiTotalCount').textContent = inv.length;
+      document.getElementById('kpiTotalArea').textContent = `${totalArea.toLocaleString('en-IN', { maximumFractionDigits: 2 })} Sq.Yd`;
+
+      document.getElementById('kpiAvailCount').textContent = availCount;
+      document.getElementById('kpiAvailPct').textContent = `${Math.round((availCount / total) * 100)}%`;
+      document.getElementById('kpiAvailArea').textContent = `${availArea.toLocaleString('en-IN', { maximumFractionDigits: 2 })} Sq.Yd`;
+
+      document.getElementById('kpiSoldCount').textContent = soldCount;
+      document.getElementById('kpiSoldPct').textContent = `${Math.round((soldCount / total) * 100)}%`;
+      document.getElementById('kpiSoldArea').textContent = `${soldArea.toLocaleString('en-IN', { maximumFractionDigits: 2 })} Sq.Yd`;
+
+      document.getElementById('kpiBookedCount').textContent = bookedCount;
+      document.getElementById('kpiBookedArea').textContent = `${bookedArea.toLocaleString('en-IN', { maximumFractionDigits: 2 })} Sq.Yd`;
+
+      document.getElementById('kpiReservedCount').textContent = resCount;
+      document.getElementById('kpiReservedArea').textContent = `${resArea.toLocaleString('en-IN', { maximumFractionDigits: 2 })} Sq.Yd`;
+
+      document.getElementById('kpiDealValue').textContent = formatINR(totalDeal);
+      document.getElementById('kpiDealValueFull').textContent = formatINRFull(totalDeal);
+      document.getElementById('kpiCollectedValue').textContent = formatINR(totalCollected);
+      document.getElementById('kpiCollectedFull').textContent = formatINRFull(totalCollected);
+      document.getElementById('kpiBalanceValue').textContent = formatINR(totalBalance);
+      document.getElementById('kpiBalanceFull').textContent = formatINRFull(totalBalance);
+
+      document.getElementById('barSold').style.width = `${(soldCount / total) * 100}%`;
+      document.getElementById('barBooked').style.width = `${(bookedCount / total) * 100}%`;
+      document.getElementById('barReserved').style.width = `${(resCount / total) * 100}%`;
+      document.getElementById('barAvailable').style.width = `${(availCount / total) * 100}%`;
+    }
+
+    function updateBulkBar() {
+      const bar = document.getElementById('bulkActionBar');
+      const count = ui.selectedIds.size;
+      if (ui.isAdmin && count > 0) {
+        bar.classList.remove('hidden');
+        document.getElementById('bulkSelectedCount').textContent = count;
+      } else {
+        bar.classList.add('hidden');
+      }
+    }
+
+    function renderActivityLogList() {
+      const listEl = document.getElementById('activityLogList');
+      if (!listEl) return;
+      if (!state.activityLog.length) {
+        listEl.innerHTML = `<div class="py-8 text-center text-slate-400">No activity recorded yet.</div>`;
+        return;
+      }
+      listEl.innerHTML = state.activityLog.map(item => `
+        <div class="py-2.5 flex items-start justify-between gap-3">
+          <span class="text-slate-700 font-medium">${escapeHtml(item.text)}</span>
+          <span class="text-[10px] text-slate-400 whitespace-nowrap shrink-0">${escapeHtml(item.time || '')}</span>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // 6. ARCHITECTURAL INTERACTIVE SVG SITE PLAN RENDERER (ALL 105 UNITS)
+    // =========================================================================
+    function renderSitePlanSvg() {
+      const svg = document.getElementById('sitePlanSvg');
+      const hasActiveFilter = ui.statusFilter !== 'all' || ui.categoryFilter !== 'all' || ui.zoneFilter !== 'all' || ui.search.trim() !== '';
+      const hasSearch = ui.search.trim() !== '';
+
+      const parts = [];
+
+      // Background & Colony Boundary
+      parts.push(`<rect x="0" y="0" width="840" height="1245" fill="#f8fafc" />`);
+      parts.push(`<rect x="96" y="22" width="722" height="1110" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5" />`);
+
+      // 60' Wide Road (West Highway Feeder)
+      parts.push(`
+        <rect x="16" y="22" width="76" height="1096" fill="#64748b" rx="4" />
+        <line x1="54" y1="36" x2="54" y2="1104" stroke="#e2e8f0" stroke-width="2" stroke-dasharray="12 10" />
+        <text x="54" y="560" text-anchor="middle" fill="#ffffff" font-size="16" font-weight="800" letter-spacing="3" transform="rotate(-90 54 560)">60' WIDE ROAD</text>
+      `);
+
+      // Internal 30' Wide Roads
+      const roadColor = '#94a3b8';
+      parts.push(`
+        <!-- Top 30' Wide Road -->
+        <rect x="102" y="114" width="708" height="34" fill="${roadColor}" />
+        <text x="456" y="135" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700" letter-spacing="1.5">30' WIDE ROAD</text>
+
+        <!-- West Internal 30' Road -->
+        <rect x="212" y="146" width="34" height="676" fill="${roadColor}" />
+        <text x="229" y="485" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="700" letter-spacing="1.5" transform="rotate(-90 229 485)">30' WIDE ROAD</text>
+
+        <!-- East Internal 30' Road -->
+        <rect x="670" y="146" width="34" height="708" fill="${roadColor}" />
+        <text x="687" y="485" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="700" letter-spacing="1.5" transform="rotate(-90 687 485)">30' WIDE ROAD</text>
+
+        <!-- Horizontal 30' Road between Block 1 & 2 -->
+        <rect x="244" y="328" width="428" height="30" fill="${roadColor}" />
+        <text x="458" y="347" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="700" letter-spacing="1.5">30' WIDE ROAD</text>
+
+        <!-- Horizontal 30' Road between Block 2 & 3 -->
+        <rect x="244" y="534" width="428" height="30" fill="${roadColor}" />
+        <text x="458" y="553" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="700" letter-spacing="1.5">30' WIDE ROAD</text>
+
+        <!-- Horizontal 30' Road between Block 3 & Park -->
+        <rect x="244" y="728" width="428" height="28" fill="${roadColor}" />
+        <text x="458" y="746" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="700" letter-spacing="1.5">30' WIDE ROAD</text>
+
+        <!-- Bottom Residential 30' Road (above South Strip) -->
+        <rect x="102" y="822" width="602" height="32" fill="${roadColor}" />
+        <text x="403" y="842" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700" letter-spacing="1.5">30' WIDE ROAD</text>
+
+        <!-- Commercial Entry 30' Road (between SR-9 and Hotel Site) -->
+        <rect x="552" y="852" width="34" height="242" fill="${roadColor}" />
+        <text x="569" y="975" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="700" letter-spacing="1.2" transform="rotate(-90 569 975)">30' WIDE ROAD</text>
+
+        <!-- 10' Wide Service Road -->
+        <rect x="102" y="936" width="446" height="20" fill="#cbd5e1" />
+        <text x="325" y="949.5" text-anchor="middle" fill="#334155" font-size="9.5" font-weight="700" letter-spacing="1">10' WIDE SERVICE ROAD</text>
+      `);
+
+      // Amenities: Temple, Water Works, Park, STP, Parking
+      parts.push(`
+        <!-- Temple -->
+        <rect x="720" y="30" width="90" height="80" rx="4" fill="#fef3c7" stroke="#d97706" stroke-width="1.5" stroke-dasharray="4 2" />
+        <text x="765" y="66" text-anchor="middle" fill="#92400e" font-size="11" font-weight="800">TEMPLE</text>
+        <text x="765" y="81" text-anchor="middle" fill="#b45309" font-size="9">42'-9" × 31'-8"</text>
+
+        <!-- Water Works -->
+        <rect x="250" y="758" width="82" height="60" rx="4" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5" />
+        <text x="291" y="786" text-anchor="middle" fill="#0369a1" font-size="11" font-weight="800">W.W.</text>
+        <text x="291" y="800" text-anchor="middle" fill="#0284c7" font-size="8.5">100.22 Sq.Yd</text>
+
+        <!-- Park -->
+        <rect x="336" y="758" width="330" height="60" rx="4" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5" />
+        <text x="501" y="786" text-anchor="middle" fill="#166534" font-size="13" font-weight="800" letter-spacing="2">CENTRAL PARK</text>
+        <text x="501" y="802" text-anchor="middle" fill="#15803d" font-size="9.5">598.44 Sq. Yds. Landscaped Green</text>
+
+        <!-- STP & Commercial Parking -->
+        <rect x="102" y="1080" width="60" height="34" rx="4" fill="#ffe4e6" stroke="#e11d48" stroke-width="1.5" />
+        <text x="132" y="1101" text-anchor="middle" fill="#be123c" font-size="10.5" font-weight="800">STP</text>
+
+        <rect x="168" y="1080" width="380" height="34" rx="4" fill="#f1f5f9" stroke="#cbd5e1" stroke-dasharray="4 3" />
+        <text x="358" y="1101" text-anchor="middle" fill="#475569" font-size="10.5" font-weight="700" letter-spacing="1.5">COMMERCIAL PARKING</text>
+
+        <rect x="590" y="1080" width="220" height="34" rx="4" fill="#f1f5f9" stroke="#cbd5e1" stroke-dasharray="4 3" />
+        <text x="700" y="1101" text-anchor="middle" fill="#475569" font-size="10" font-weight="700" letter-spacing="1">HOTEL PARKING</text>
+      `);
+
+      // NH-200 Wide Road (Angled at bottom matching official plan)
+      parts.push(`
+        <polygon points="14,1122 826,1178 826,1235 14,1179" fill="#334155" />
+        <line x1="28" y1="1151" x2="812" y2="1206" stroke="#facc15" stroke-width="2" stroke-dasharray="14 10" />
+        <text x="420" y="1192" text-anchor="middle" fill="#fde047" font-size="18" font-weight="800" letter-spacing="4" transform="rotate(3.9 420 1192)">NH - 200 WIDE ROAD</text>
+      `);
+
+      // Helper to render an interactive plot box
+      const drawPlot = (unitId, x, y, w, h, opts = {}) => {
+        const u = getUnitById(unitId);
+        if (!u) return;
+        const statusCls = `status-${(u.status || 'Available').toLowerCase()}`;
+        const matched = matchesFilters(u);
+        const dimCls = hasActiveFilter && !matched ? 'dimmed' : '';
+        const selCls = ui.selectedUnitId === u.id ? 'selected' : '';
+        const matchCls = hasSearch && matched ? 'search-match' : '';
+        const fontSize = opts.fontSize || (w < 46 ? 10 : 12);
+        const subText = opts.subText || '';
+        const rotateLabel = opts.vertical ? `transform="rotate(-90 ${x + w / 2} ${y + h / 2})"` : '';
+        const subTextSvg = subText
+          ? '<text class="plot-label" x="' + (x + w / 2).toFixed(1) + '" y="' + (y + h / 2 + 12).toFixed(1) + '" text-anchor="middle" font-size="8.5" font-weight="600" opacity="0.85">' + escapeHtml(subText) + '</text>'
+          : '';
+
+        parts.push(`
+          <g class="plot-group ${statusCls} ${dimCls} ${selCls} ${matchCls}" data-unit-id="${escapeHtml(u.id)}">
+            <rect class="plot-rect" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="2.5" stroke-width="1.3" />
+            <text class="plot-label" x="${(x + w / 2).toFixed(1)}" y="${(y + h / 2 + (subText ? -2 : 4)).toFixed(1)}" text-anchor="middle" font-size="${fontSize}" font-weight="800" ${rotateLabel}>${escapeHtml(u.label)}</text>
+            ${subTextSvg}
+          </g>
+        `);
+      };
+
+      // 1. North Strip (Plots 71–81)
+      drawPlot('P-71', 102, 30, 54, 80, { subText: '103.75' });
+      for (let i = 0; i < 10; i++) {
+        const pNum = 72 + i;
+        drawPlot(`P-${pNum}`, 156 + i * 55.8, 30, 55.8, 80, { subText: '106.87' });
+      }
+
+      // 2. West Column (Plots 34 down to 15) — 20 plots aligned 154..818
+      const westH = 664 / 20; // 33.2px each
+      for (let i = 0; i < 20; i++) {
+        const pNum = 34 - i;
+        drawPlot(`P-${pNum}`, 102, 154 + i * westH, 106, westH, { fontSize: 11.5 });
+      }
+
+      // 3. Central Block 1 (65–70 top row, 64–59 bottom row)
+      const colWidths = [76, 66, 66, 66, 66, 76];
+      const drawCentralRow = (ids, y, h) => {
+        let cx = 250;
+        ids.forEach((pNum, idx) => {
+          const cw = colWidths[idx];
+          const areaHint = idx === 0 ? '117.5' : idx === 5 ? '118.75' : '100';
+          drawPlot(`P-${pNum}`, cx, y, cw, h, { subText: areaHint });
+          cx += cw;
+        });
+      };
+
+      drawCentralRow([65, 66, 67, 68, 69, 70], 154, 86);
+      drawCentralRow([64, 63, 62, 61, 60, 59], 240, 86);
+
+      // 4. Central Block 2 (58–53 top row, 47–52 bottom row)
+      drawCentralRow([58, 57, 56, 55, 54, 53], 360, 86);
+      drawCentralRow([47, 48, 49, 50, 51, 52], 446, 86);
+
+      // 5. Central Block 3 (46–41 top row, 35–40 bottom row)
+      drawCentralRow([46, 45, 44, 43, 42, 41], 566, 80);
+      drawCentralRow([35, 36, 37, 38, 39, 40], 646, 80);
+
+      // 6. East Column (82, 83–100, 100A, 101) — 21 plots aligned 154..850
+      drawPlot('P-82', 708, 154, 102, 38, { fontSize: 11.5 });
+      const eastMidH = 618 / 19; // ~32.52px each
+      const eastMidIds = [];
+      for (let p = 83; p <= 100; p++) eastMidIds.push(`P-${p}`);
+      eastMidIds.push('P-100A');
+      eastMidIds.forEach((id, idx) => {
+        drawPlot(id, 708, 192 + idx * eastMidH, 102, eastMidH, { fontSize: 11 });
+      });
+      drawPlot('P-101', 708, 810, 102, 40, { fontSize: 11.5 });
+
+      // 7. South Strip (14 down to 8) — 7 plots
+      drawPlot('P-14', 102, 858, 74, 76, { subText: '127.47' });
+      for (let i = 0; i < 6; i++) {
+        const pNum = 13 - i;
+        drawPlot(`P-${pNum}`, 176 + i * 62, 858, 62, 76, { subText: '107.5' });
+      }
+
+      // 8. Commercial Showrooms (SR-1 to SR-9)
+      drawPlot('SR-1', 102, 958, 54, 118, { vertical: true, fontSize: 11.5 });
+      for (let i = 0; i < 7; i++) {
+        const srNum = 2 + i;
+        drawPlot(`SR-${srNum}`, 156 + i * 48.5, 958, 48.5, 118, { vertical: true, fontSize: 11 });
+      }
+      drawPlot('SR-9', 495.5, 958, 52.5, 118, { vertical: true, fontSize: 11.5 });
+
+      // 9. Site for Hotel
+      drawPlot('HOTEL', 590, 858, 220, 218, { fontSize: 15, subText: "96' × 186' (1,984 Sq.Yd)" });
+
+      // Compass Badge (Top Left of Colony)
+      parts.push(`
+        <g transform="translate(778, 1134)">
+          <circle cx="0" cy="0" r="16" fill="#0f172a" stroke="#d4af37" stroke-width="1.5" />
+          <polygon points="0,-11 4,4 0,1 -4,4" fill="#d4af37" />
+          <text x="0" y="13" text-anchor="middle" fill="#ffffff" font-size="8" font-weight="800">N</text>
+        </g>
+      `);
+
+      svg.innerHTML = parts.join('');
+    }
+
+    // =========================================================================
+    // 7. INVENTORY TABLE RENDERER (ADMIN VS VIEW-ONLY)
+    // =========================================================================
+    function renderTable() {
+      const filtered = getFilteredUnits();
+      const thead = document.getElementById('inventoryTableHead');
+      const tbody = document.getElementById('inventoryTableBody');
+      const isAdmin = ui.isAdmin;
+      const canSeePrices = isAdmin || state.project.showPricesInViewOnly;
+      const canSeeDocs = isAdmin || state.project.showDriveDocsInViewOnly;
+
+      document.getElementById('tableCountLabel').textContent = `Showing ${filtered.length} of ${state.inventory.length} units`;
+
+      const sortIcon = (key) => {
+        if (ui.sortKey !== key) return `<span class="text-slate-300 ml-0.5">⇅</span>`;
+        return ui.sortDir === 'asc' ? `<span class="text-slate-900 ml-0.5">↑</span>` : `<span class="text-slate-900 ml-0.5">↓</span>`;
+      };
+
+      const allChecked = filtered.length > 0 && filtered.every(u => ui.selectedIds.has(u.id));
+
+      if (isAdmin) {
+        thead.innerHTML = `
+          <tr>
+            <th class="px-2.5 py-2.5 w-8"><input id="selectAllCheckbox" type="checkbox" ${allChecked ? 'checked' : ''} class="rounded border-slate-300 cursor-pointer" /></th>
+            <th data-sort="label" class="px-2.5 py-2.5 cursor-pointer hover:text-slate-900 select-none">Unit ${sortIcon('label')}</th>
+            <th data-sort="areaSqYd" class="px-2.5 py-2.5 cursor-pointer hover:text-slate-900 select-none">Area ${sortIcon('areaSqYd')}</th>
+            <th data-sort="status" class="px-2.5 py-2.5 cursor-pointer hover:text-slate-900 select-none">Status ${sortIcon('status')}</th>
+            <th class="px-2.5 py-2.5">Buyer / Broker</th>
+            <th data-sort="total" class="px-2.5 py-2.5 cursor-pointer hover:text-slate-900 select-none text-right">Deal / Bal ${sortIcon('total')}</th>
+            <th class="px-2.5 py-2.5 text-right no-print">Action</th>
+          </tr>
+        `;
+      } else {
+        const priceTh = canSeePrices
+          ? '<th data-sort="total" class="px-3 py-2.5 cursor-pointer hover:text-slate-900 select-none text-right">Price ' + sortIcon('total') + '</th>'
+          : '';
+        const docTh = canSeeDocs ? '<th class="px-2.5 py-2.5 text-center">Doc</th>' : '';
+        thead.innerHTML = `
+          <tr>
+            <th data-sort="label" class="px-3 py-2.5 cursor-pointer hover:text-slate-900 select-none">Plot / Unit ${sortIcon('label')}</th>
+            <th class="px-3 py-2.5">Block / Zone</th>
+            <th data-sort="areaSqYd" class="px-3 py-2.5 cursor-pointer hover:text-slate-900 select-none">Size &amp; Area ${sortIcon('areaSqYd')}</th>
+            <th data-sort="status" class="px-3 py-2.5 cursor-pointer hover:text-slate-900 select-none">Status ${sortIcon('status')}</th>
+            ${priceTh}
+            ${docTh}
+          </tr>
+        `;
+      }
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-slate-400">No units match your search or filter criteria.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(u => {
+        const title = u.category === 'Residential' ? `Plot #${u.label}` : u.label;
+        const total = calcUnitTotal(u);
+        const recd = calcUnitReceived(u);
+        const bal = Math.max(0, total - recd);
+        const checked = ui.selectedIds.has(u.id);
+        const docIcon = u.driveDocLink
+          ? `<a href="${escapeHtml(u.driveDocLink)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center justify-center w-6 h-6 rounded bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200" title="Open Drive Document">📄</a>`
+          : '';
+
+        if (isAdmin) {
+          const selStyle = u.status === 'Available' ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+            : u.status === 'Sold' ? 'bg-rose-50 text-rose-800 border-rose-300'
+            : u.status === 'Booked' ? 'bg-amber-50 text-amber-800 border-amber-300'
+            : 'bg-indigo-50 text-indigo-800 border-indigo-300';
+          const balHtml = (bal > 0 && u.status !== 'Available')
+            ? '<div class="text-[10px] font-semibold text-rose-600">Bal: ' + formatINR(bal) + '</div>'
+            : '';
+
+          return `
+            <tr class="hover:bg-slate-50/90 transition ${checked ? 'bg-amber-50/50' : ''}">
+              <td class="px-2.5 py-2"><input type="checkbox" data-row-check="${escapeHtml(u.id)}" ${checked ? 'checked' : ''} class="rounded border-slate-300 cursor-pointer" /></td>
+              <td class="px-2.5 py-2">
+                <div class="font-bold text-slate-900 flex items-center gap-1.5">
+                  <span>${escapeHtml(title)}</span>
+                  ${u.isCustom ? '<span class="text-[9px] px-1 py-0.2 bg-amber-100 text-amber-800 rounded font-bold">NEW</span>' : ''}
+                  ${docIcon}
+                </div>
+                <div class="text-[10px] text-slate-500 truncate max-w-[140px]">${escapeHtml(u.zone)}</div>
+              </td>
+              <td class="px-2.5 py-2 whitespace-nowrap">
+                <div class="font-semibold text-slate-800">${Number(u.areaSqYd).toFixed(2)} Sq.Yd</div>
+                <div class="text-[10px] text-slate-400">${escapeHtml(u.dimensions || '')}</div>
+              </td>
+              <td class="px-2.5 py-2">
+                <select data-inline-status="${escapeHtml(u.id)}" class="text-[11px] font-semibold px-2 py-1 rounded-md border focus:outline-none cursor-pointer ${selStyle}">
+                  <option value="Available" ${u.status === 'Available' ? 'selected' : ''}>Available</option>
+                  <option value="Sold" ${u.status === 'Sold' ? 'selected' : ''}>Sold</option>
+                  <option value="Booked" ${u.status === 'Booked' ? 'selected' : ''}>Booked</option>
+                  <option value="Reserved" ${u.status === 'Reserved' ? 'selected' : ''}>Reserved</option>
+                </select>
+              </td>
+              <td class="px-2.5 py-2">
+                <div class="font-medium text-slate-800 truncate max-w-[130px]">${escapeHtml(u.buyerName || '—')}</div>
+                <div class="text-[10px] text-slate-400 truncate max-w-[130px]">${escapeHtml(u.executive || u.phone || '')}</div>
+              </td>
+              <td class="px-2.5 py-2 text-right whitespace-nowrap">
+                <div class="font-bold text-slate-900">${total > 0 ? formatINR(total) : '—'}</div>
+                ${balHtml}
+              </td>
+              <td class="px-2.5 py-2 text-right no-print">
+                <button type="button" data-edit-unit="${escapeHtml(u.id)}" class="px-2.5 py-1 rounded-md text-[11px] font-bold bg-slate-900 hover:bg-slate-700 text-white transition">
+                  Edit
+                </button>
+              </td>
+            </tr>
+          `;
+        } else {
+          const facingHtml = u.facing
+            ? '<div class="text-[10px] text-amber-700 font-medium">' + escapeHtml(u.facing) + '</div>'
+            : '';
+          const priceTd = canSeePrices
+            ? '<td class="px-3 py-2.5 text-right font-bold text-slate-900 whitespace-nowrap">' + (total > 0 ? formatINRFull(total) : 'On Request') + '</td>'
+            : '';
+          const docTd = canSeeDocs
+            ? '<td class="px-2.5 py-2.5 text-center">' + (docIcon || '<span class="text-slate-300">—</span>') + '</td>'
+            : '';
+
+          return `
+            <tr data-view-unit="${escapeHtml(u.id)}" class="hover:bg-slate-50 cursor-pointer transition">
+              <td class="px-3 py-2.5">
+                <div class="font-bold text-slate-900">${escapeHtml(title)}</div>
+                ${facingHtml}
+              </td>
+              <td class="px-3 py-2.5 text-slate-600">
+                <div class="text-[11px]">${escapeHtml(u.zone)}</div>
+                <div class="text-[10px] text-slate-400">${escapeHtml(u.category)}</div>
+              </td>
+              <td class="px-3 py-2.5 whitespace-nowrap">
+                <div class="font-semibold text-slate-800">${Number(u.areaSqYd).toFixed(2)} Sq.Yd</div>
+                <div class="text-[10px] text-slate-400">${escapeHtml(u.dimensions || '')}</div>
+              </td>
+              <td class="px-3 py-2.5 whitespace-nowrap">${getStatusBadgeHtml(u.status)}</td>
+              ${priceTd}
+              ${docTd}
+            </tr>
+          `;
+        }
+      }).join('');
+    }
+
+    // =========================================================================
+    // 8. DRAWERS: READ-ONLY UNIT CARD & ADMIN UNIT EDITOR
+    // =========================================================================
+    function openReadOnlyCard(unitId) {
+      const u = getUnitById(unitId);
+      if (!u) return;
+      ui.selectedUnitId = unitId;
+
+      document.getElementById('roTitle').textContent = u.category === 'Residential' ? `Plot #${u.label}` : u.label;
+      document.getElementById('roCategoryBadge').textContent = u.category;
+      document.getElementById('roZone').textContent = u.zone;
+
+      const total = calcUnitTotal(u);
+      const showPrice = state.project.showPricesInViewOnly;
+      const showDoc = state.project.showDriveDocsInViewOnly && u.driveDocLink;
+      const priceBlockHtml = showPrice
+        ? '<div class="pt-2 mt-2 border-t border-slate-100 flex justify-between">' +
+            '<span class="text-slate-500">Rate / Sq.Yd</span>' +
+            '<span class="font-bold text-slate-900">' + (u.ratePerSqYd ? formatINRFull(u.ratePerSqYd) : 'On Request') + '</span>' +
+          '</div>' +
+          '<div class="flex justify-between">' +
+            '<span class="text-slate-500">Estimated Price</span>' +
+            '<span class="font-extrabold text-emerald-700">' + (total > 0 ? formatINRFull(total) : 'On Request') + '</span>' +
+          '</div>'
+        : '';
+      const docBlockHtml = showDoc
+        ? '<a href="' + escapeHtml(u.driveDocLink) + '" target="_blank" rel="noopener noreferrer" class="w-full py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold flex items-center justify-center gap-2 transition shadow-sm">📄 Open Attached Google Drive Document ↗</a>'
+        : '';
+
+      document.getElementById('roBody').innerHTML = `
+        <div class="flex items-center justify-between bg-slate-50 rounded-xl p-4 border border-slate-200">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Current Status</span>
+          ${getStatusBadgeHtml(u.status)}
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+            <span class="text-[10px] uppercase font-semibold text-slate-500 block">Area</span>
+            <span class="text-base font-extrabold text-slate-900">${Number(u.areaSqYd).toFixed(2)} Sq. Yds.</span>
+          </div>
+          <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+            <span class="text-[10px] uppercase font-semibold text-slate-500 block">Dimensions</span>
+            <span class="text-sm font-bold text-slate-900">${escapeHtml(u.dimensions || 'As Per Site')}</span>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-xl p-4 border border-slate-200 space-y-2 text-xs">
+          <div class="flex justify-between"><span class="text-slate-500">Block / Zone</span><span class="font-semibold text-slate-800">${escapeHtml(u.zone)}</span></div>
+          <div class="flex justify-between"><span class="text-slate-500">Facing / Highlights</span><span class="font-semibold text-amber-700">${escapeHtml(u.facing || 'Standard')}</span></div>
+          ${priceBlockHtml}
+        </div>
+
+        ${docBlockHtml}
+
+        <div class="bg-amber-50 border border-amber-200 rounded-xl p-3.5 text-[11px] text-amber-900">
+          For booking inquiries or site visits, contact <strong>${escapeHtml(state.project.promoter)}</strong>.
+        </div>
+      `;
+
+      const backdrop = document.getElementById('inspectorBackdrop');
+      const drawer = document.getElementById('readOnlyDrawer');
+      backdrop.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        backdrop.classList.remove('opacity-0');
+        drawer.classList.remove('translate-x-full');
+      });
+      renderSitePlanSvg();
+    }
+
+    function updateDrawerStatusBtns(status) {
+      drawerStatus = status;
+      document.querySelectorAll('.drawer-status-btn').forEach(btn => {
+        const active = btn.dataset.status === status;
+        btn.className = 'drawer-status-btn py-2 px-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition ';
+        if (active) {
+          if (status === 'Available') btn.className += 'bg-emerald-600 text-white border-emerald-700 shadow-sm';
+          else if (status === 'Sold') btn.className += 'bg-rose-600 text-white border-rose-700 shadow-sm';
+          else if (status === 'Booked') btn.className += 'bg-amber-500 text-white border-amber-600 shadow-sm';
+          else btn.className += 'bg-indigo-600 text-white border-indigo-700 shadow-sm';
+        } else {
+          btn.className += 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50';
+        }
+      });
+    }
+
+    function recalcDrawerFinancials() {
+      const area = Number(document.getElementById('editAreaSqYd').value) || 0;
+      const rate = Number(document.getElementById('editRate').value) || 0;
+      const plcPct = Number(document.getElementById('editPlcPct').value) || 0;
+      const discount = Number(document.getElementById('editDiscount').value) || 0;
+
+      const base = area * rate;
+      const basePlc = Math.round(base + (base * plcPct / 100));
+      const dealVal = Math.max(0, basePlc - discount);
+      const received = drawerPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+      const balance = Math.max(0, dealVal - received);
+
+      document.getElementById('editTotalPriceDisplay').textContent = formatINRFull(dealVal);
+      document.getElementById('calcBasePlcVal').textContent = formatINRFull(basePlc);
+      document.getElementById('calcDealVal').textContent = formatINRFull(dealVal);
+      document.getElementById('calcReceivedVal').textContent = formatINRFull(received);
+      document.getElementById('calcBalanceVal').textContent = formatINRFull(balance);
+    }
+
+    function renderDrawerPayments() {
+      const list = document.getElementById('paymentsList');
+      document.getElementById('paymentCountBadge').textContent = `${drawerPayments.length} ${drawerPayments.length === 1 ? 'entry' : 'entries'}`;
+
+      if (!drawerPayments.length) {
+        list.innerHTML = `<div class="text-[11px] text-slate-400 text-center py-2">No installments added yet.</div>`;
+      } else {
+        list.innerHTML = drawerPayments.map((p, idx) => `
+          <div class="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px]">
+            <div>
+              <span class="font-bold text-emerald-700">${formatINRFull(p.amount)}</span>
+              <span class="text-slate-600 font-medium">• ${escapeHtml(p.label || 'Payment')} (${escapeHtml(p.mode || 'Cash')})</span>
+              <div class="text-[10px] text-slate-400">${escapeHtml(p.date || '')}${p.ref ? ' • Ref: ' + escapeHtml(p.ref) : ''}</div>
+            </div>
+            <button type="button" data-del-pay="${idx}" class="text-rose-500 hover:text-rose-700 font-bold px-1.5 py-0.5 rounded hover:bg-rose-50" title="Remove entry">✕</button>
+          </div>
+        `).join('');
+      }
+      recalcDrawerFinancials();
+    }
+
+    function updateDrawerDriveDocBtn() {
+      const val = document.getElementById('editDriveDocLink').value.trim();
+      const btn = document.getElementById('btnOpenPlotDriveDoc');
+      if (val && (val.startsWith('http://') || val.startsWith('https://'))) {
+        btn.href = val;
+        btn.classList.remove('hidden');
+      } else {
+        btn.classList.add('hidden');
+      }
+    }
+
+    function openAdminEditor(unitId) {
+      const u = getUnitById(unitId);
+      if (!u) return;
+      ui.selectedUnitId = unitId;
+
+      document.getElementById('editUnitId').value = u.id;
+      document.getElementById('drawerTitle').textContent = u.category === 'Residential' ? `Plot #${u.label}` : u.label;
+      document.getElementById('drawerCategoryBadge').textContent = u.category;
+
+      updateDrawerStatusBtns(u.status);
+
+      document.getElementById('editLabel').value = u.label;
+      document.getElementById('editCategory').value = u.category;
+      document.getElementById('editAreaSqYd').value = u.areaSqYd;
+      document.getElementById('editDimensions').value = u.dimensions || '';
+      document.getElementById('editZone').value = u.zone || '';
+      document.getElementById('editFacing').value = u.facing || '';
+
+      document.getElementById('editRate').value = u.ratePerSqYd || '';
+      document.getElementById('editPlcPct').value = u.plcPct || '';
+      document.getElementById('editDiscount').value = u.discount || '';
+
+      document.getElementById('editBuyerName').value = u.buyerName || '';
+      document.getElementById('editPhone').value = u.phone || '';
+      document.getElementById('editExecutive').value = u.executive || '';
+      document.getElementById('editDealDate').value = u.dealDate || '';
+      document.getElementById('editDriveDocLink').value = u.driveDocLink || '';
+      document.getElementById('editRemarks').value = u.remarks || '';
+      document.getElementById('uploadDriveStatus').classList.add('hidden');
+      document.getElementById('inputUploadPlotDriveDoc').value = '';
+      updateDrawerDriveDocBtn();
+
+      drawerPayments = Array.isArray(u.payments) ? JSON.parse(JSON.stringify(u.payments)) : [];
+      document.getElementById('payDate').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('payAmount').value = '';
+      document.getElementById('payRef').value = '';
+      renderDrawerPayments();
+
+      document.getElementById('btnDeleteCustomUnit').classList.toggle('hidden', !u.isCustom);
+
+      const backdrop = document.getElementById('inspectorBackdrop');
+      const drawer = document.getElementById('inspectorDrawer');
+      backdrop.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        backdrop.classList.remove('opacity-0');
+        drawer.classList.remove('translate-x-full');
+      });
+      renderSitePlanSvg();
+    }
+
+    function closeAllDrawers() {
+      const backdrop = document.getElementById('inspectorBackdrop');
+      document.getElementById('inspectorDrawer').classList.add('translate-x-full');
+      document.getElementById('readOnlyDrawer').classList.add('translate-x-full');
+      backdrop.classList.add('opacity-0');
+      setTimeout(() => backdrop.classList.add('hidden'), 220);
+      ui.selectedUnitId = null;
+      renderSitePlanSvg();
+    }
+
+    // =========================================================================
+    // 9. EVENT LISTENERS
+    // =========================================================================
+    function bindEvents() {
+      const svg = document.getElementById('sitePlanSvg');
+      const tooltip = document.getElementById('mapTooltip');
+
+      // Admin PIN Unlock & Lock
+      const pinModal = document.getElementById('pinModal');
+      document.getElementById('btnUnlockAdmin').addEventListener('click', () => {
+        document.getElementById('pinInput').value = '';
+        document.getElementById('pinError').classList.add('hidden');
+        pinModal.classList.remove('hidden');
+        setTimeout(() => document.getElementById('pinInput').focus(), 50);
+      });
+      const closePin = () => pinModal.classList.add('hidden');
+      document.getElementById('btnClosePin').addEventListener('click', closePin);
+      document.getElementById('btnCancelPin').addEventListener('click', closePin);
+
+      document.getElementById('pinForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const entered = document.getElementById('pinInput').value.trim();
+        const correctPin = String(state.project.adminPin || '1234');
+        if (entered === correctPin) {
+          ui.isAdmin = true;
+          closePin();
+          applyModeUI();
+          showToast('Admin Edit Mode Unlocked!', 'success');
+        } else {
+          document.getElementById('pinError').classList.remove('hidden');
+          document.getElementById('pinInput').select();
+        }
+      });
+
+      document.getElementById('btnLockAdmin').addEventListener('click', () => {
+        ui.isAdmin = false;
+        closeAllDrawers();
+        applyModeUI();
+        showToast('Locked to safe View-Only Mode', 'info');
+      });
+
+      // SVG Click
+      svg.addEventListener('click', async (e) => {
+        const g = e.target.closest('.plot-group');
+        if (!g) return;
+        const u = getUnitById(g.dataset.unitId);
+        if (!u) return;
+
+        if (!ui.isAdmin) {
+          openReadOnlyCard(u.id);
+          return;
+        }
+
+        if (ui.quickMode === 'inspect') {
+          openAdminEditor(u.id);
+        } else {
+          if (u.status === ui.quickMode) return;
+          pushUndo({ type: 'unit', prev: JSON.parse(JSON.stringify(u)) });
+          const updated = Object.assign({}, u, { status: ui.quickMode });
+          const name = u.category === 'Residential' ? `Plot #${u.label}` : u.label;
+          await saveUnitToCloud(updated);
+          await pushActivityLog(`Quick-marked ${name} as ${ui.quickMode}`);
+          showToast(`${name} → ${ui.quickMode}`, 'info');
+        }
+      });
+
+      // SVG Hover Tooltip (Privacy-aware)
+      svg.addEventListener('mousemove', (e) => {
+        const g = e.target.closest('.plot-group');
+        if (!g) { tooltip.classList.remove('visible'); return; }
+        const u = getUnitById(g.dataset.unitId);
+        if (!u) return;
+
+        const dot = u.status === 'Available' ? 'bg-[#10b981]' : u.status === 'Sold' ? 'bg-[#ef4444]' : u.status === 'Booked' ? 'bg-[#f59e0b]' : 'bg-[#4f46e5]';
+        const title = u.category === 'Residential' ? `Plot #${u.label}` : u.label;
+        const total = calcUnitTotal(u);
+        const canSeePrice = ui.isAdmin || state.project.showPricesInViewOnly;
+
+        tooltip.innerHTML = `
+          <div class="flex items-center justify-between gap-3 mb-1">
+            <span class="font-bold text-sm text-white">${escapeHtml(title)}</span>
+            <span class="flex items-center gap-1 text-[11px] font-semibold">
+              <span class="w-2 h-2 rounded-full ${dot}"></span>${escapeHtml(u.status)}
+            </span>
+          </div>
+          <div class="text-[11px] text-slate-300">${escapeHtml(u.dimensions || '')} • ${Number(u.areaSqYd).toFixed(2)} Sq.Yd</div>
+          ${u.facing ? `<div class="text-[10px] text-amber-300">${escapeHtml(u.facing)}</div>` : ''}
+          ${ui.isAdmin && u.buyerName ? `<div class="mt-1 pt-1 border-t border-slate-700 text-[11px] text-white">Buyer: ${escapeHtml(u.buyerName)}</div>` : ''}
+          ${canSeePrice && total > 0 ? `<div class="text-[11px] text-emerald-300 font-semibold">Price: ${formatINRFull(total)}</div>` : ''}
+        `;
+
+        let left = e.clientX + 14;
+        let top = e.clientY + 14;
+        if (left + 250 > window.innerWidth) left = e.clientX - 255;
+        if (top + 135 > window.innerHeight) top = e.clientY - 130;
+        tooltip.style.left = `${left}px`;
+        tooltip.style.top = `${top}px`;
+        tooltip.classList.add('visible');
+      });
+      svg.addEventListener('mouseleave', () => tooltip.classList.remove('visible'));
+
+      // Quick-Paint Mode Bar
+      document.getElementById('quickModeBar').addEventListener('click', (e) => {
+        const btn = e.target.closest('.mode-btn');
+        if (!btn) return;
+        ui.quickMode = btn.dataset.mode;
+        document.querySelectorAll('.mode-btn').forEach(b => {
+          b.className = 'mode-btn px-2 py-1 rounded-md transition';
+          if (b.dataset.mode === ui.quickMode) {
+            if (ui.quickMode === 'inspect') b.classList.add('bg-slate-900', 'text-white', 'px-2.5');
+            else if (ui.quickMode === 'Available') b.classList.add('bg-[#10b981]', 'text-white');
+            else if (ui.quickMode === 'Sold') b.classList.add('bg-[#ef4444]', 'text-white');
+            else if (ui.quickMode === 'Booked') b.classList.add('bg-[#f59e0b]', 'text-white');
+            else if (ui.quickMode === 'Reserved') b.classList.add('bg-[#4f46e5]', 'text-white');
+          } else {
+            if (b.dataset.mode === 'Available') b.classList.add('text-emerald-700', 'hover:bg-emerald-50');
+            else if (b.dataset.mode === 'Sold') b.classList.add('text-rose-700', 'hover:bg-rose-50');
+            else if (b.dataset.mode === 'Booked') b.classList.add('text-amber-700', 'hover:bg-amber-50');
+            else if (b.dataset.mode === 'Reserved') b.classList.add('text-indigo-700', 'hover:bg-indigo-50');
+            else b.classList.add('text-slate-700', 'hover:bg-slate-100', 'px-2.5');
+          }
+        });
+      });
+
+      // Zoom
+      const updateZoom = () => {
+        document.getElementById('zoomLabel').textContent = `${ui.zoom}%`;
+        const wrapper = document.getElementById('svgZoomWrapper');
+        wrapper.style.width = `${ui.zoom}%`;
+        wrapper.style.maxWidth = ui.zoom > 100 ? 'none' : '720px';
+      };
+      document.getElementById('btnZoomIn').addEventListener('click', () => { ui.zoom = Math.min(200, ui.zoom + 20); updateZoom(); });
+      document.getElementById('btnZoomOut').addEventListener('click', () => { ui.zoom = Math.max(60, ui.zoom - 20); updateZoom(); });
+      document.getElementById('btnZoomFit').addEventListener('click', () => { ui.zoom = 100; updateZoom(); });
+
+      // Search & Filters
+      document.getElementById('searchInput').addEventListener('input', (e) => {
+        ui.search = e.target.value;
+        renderSitePlanSvg();
+        renderTable();
+      });
+
+      document.getElementById('statusFilterPills').addEventListener('click', (e) => {
+        const btn = e.target.closest('.status-pill');
+        if (!btn) return;
+        ui.statusFilter = btn.dataset.status;
+        document.querySelectorAll('.status-pill').forEach(b => {
+          b.className = b.dataset.status === ui.statusFilter
+            ? 'status-pill px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-sm'
+            : 'status-pill px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900';
+        });
+        renderSitePlanSvg();
+        renderTable();
+      });
+
+      document.getElementById('categoryFilter').addEventListener('change', (e) => {
+        ui.categoryFilter = e.target.value;
+        renderSitePlanSvg();
+        renderTable();
+      });
+
+      document.getElementById('zoneFilter').addEventListener('change', (e) => {
+        ui.zoneFilter = e.target.value;
+        renderSitePlanSvg();
+        renderTable();
+      });
+
+      // View Switcher
+      document.getElementById('viewSwitcher').addEventListener('click', (e) => {
+        const btn = e.target.closest('.view-btn');
+        if (!btn) return;
+        ui.view = btn.dataset.view;
+        document.querySelectorAll('.view-btn').forEach(b => {
+          b.className = b.dataset.view === ui.view
+            ? 'view-btn px-3 py-1.5 rounded-md bg-slate-900 text-white shadow-sm'
+            : 'view-btn px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900';
+        });
+        const mapCard = document.getElementById('mapContainerCard');
+        const tableCard = document.getElementById('tableContainerCard');
+        if (ui.view === 'split') {
+          mapCard.classList.remove('hidden', 'lg:col-span-12'); mapCard.classList.add('lg:col-span-6');
+          tableCard.classList.remove('hidden', 'lg:col-span-12'); tableCard.classList.add('lg:col-span-6');
+        } else if (ui.view === 'map') {
+          mapCard.classList.remove('hidden', 'lg:col-span-6'); mapCard.classList.add('lg:col-span-12');
+          tableCard.classList.add('hidden');
+        } else {
+          tableCard.classList.remove('hidden', 'lg:col-span-6'); tableCard.classList.add('lg:col-span-12');
+          mapCard.classList.add('hidden');
+        }
+      });
+
+      // Table Sorting & Select All (Delegated on thead)
+      document.getElementById('inventoryTableHead').addEventListener('click', (e) => {
+        const th = e.target.closest('th[data-sort]');
+        if (th) {
+          const key = th.dataset.sort;
+          if (ui.sortKey === key) ui.sortDir = ui.sortDir === 'asc' ? 'desc' : 'asc';
+          else { ui.sortKey = key; ui.sortDir = 'asc'; }
+          renderTable();
+        }
+      });
+      document.getElementById('inventoryTableHead').addEventListener('change', (e) => {
+        if (e.target.id === 'selectAllCheckbox') {
+          const filtered = getFilteredUnits();
+          if (e.target.checked) filtered.forEach(u => ui.selectedIds.add(u.id));
+          else filtered.forEach(u => ui.selectedIds.delete(u.id));
+          renderTable();
+          updateBulkBar();
+        }
+      });
+
+      // Table Body Events
+      document.getElementById('inventoryTableBody').addEventListener('change', async (e) => {
+        const sel = e.target.closest('select[data-inline-status]');
+        if (sel && ui.isAdmin) {
+          const u = getUnitById(sel.dataset.inlineStatus);
+          if (!u) return;
+          pushUndo({ type: 'unit', prev: JSON.parse(JSON.stringify(u)) });
+          const updated = Object.assign({}, u, { status: sel.value });
+          await saveUnitToCloud(updated);
+          await pushActivityLog(`Updated ${u.category === 'Residential' ? 'Plot #' + u.label : u.label} status to ${sel.value}`);
+          showToast(`Status updated to ${sel.value}`, 'success');
+          return;
+        }
+        const cb = e.target.closest('input[data-row-check]');
+        if (cb && ui.isAdmin) {
+          if (cb.checked) ui.selectedIds.add(cb.dataset.rowCheck);
+          else ui.selectedIds.delete(cb.dataset.rowCheck);
+          updateBulkBar();
+        }
+      });
+
+      document.getElementById('inventoryTableBody').addEventListener('click', (e) => {
+        const editBtn = e.target.closest('button[data-edit-unit]');
+        if (editBtn && ui.isAdmin) {
+          openAdminEditor(editBtn.dataset.editUnit);
+          return;
+        }
+        const viewEl = e.target.closest('[data-view-unit]');
+        if (viewEl && !ui.isAdmin) {
+          openReadOnlyCard(viewEl.dataset.viewUnit);
+        }
+      });
+
+      document.getElementById('btnClearSelection').addEventListener('click', () => {
+        ui.selectedIds.clear();
+        renderTable();
+        updateBulkBar();
+      });
+
+      // Bulk Update Apply
+      document.getElementById('btnApplyBulk').addEventListener('click', async () => {
+        if (!ui.isAdmin || ui.selectedIds.size === 0) return;
+        const newStatus = document.getElementById('bulkStatusSelect').value;
+        const newRate = document.getElementById('bulkRateInput').value;
+        const newBroker = document.getElementById('bulkBrokerInput').value.trim();
+
+        if (!newStatus && newRate === '' && !newBroker) {
+          showToast('Select at least one field to bulk-update.', 'warning');
+          return;
+        }
+
+        const prevUnits = [];
+        const batch = isCloudConnected && currentUser ? writeBatch(db) : null;
+        let count = 0;
+
+        ui.selectedIds.forEach(id => {
+          const u = getUnitById(id);
+          if (!u) return;
+          prevUnits.push(JSON.parse(JSON.stringify(u)));
+          const updated = Object.assign({}, u);
+          if (newStatus) updated.status = newStatus;
+          if (newRate !== '') updated.ratePerSqYd = Number(newRate) || 0;
+          if (newBroker) updated.executive = newBroker;
+          if (batch) batch.set(getUnitDoc(id), updated);
+          Object.assign(u, updated);
+          count++;
+        });
+
+        pushUndo({ type: 'bulk', prevUnits });
+        saveLocalState();
+        if (batch) {
+          setSyncBadge('syncing', 'Bulk Syncing...');
+          await batch.commit();
+        } else {
+          renderAll();
+        }
+        await pushActivityLog(`Bulk updated ${count} units (${[newStatus, newRate !== '' ? 'Rate ₹' + newRate : '', newBroker].filter(Boolean).join(', ')})`);
+
+        ui.selectedIds.clear();
+        document.getElementById('bulkStatusSelect').value = '';
+        document.getElementById('bulkRateInput').value = '';
+        document.getElementById('bulkBrokerInput').value = '';
+        updateBulkBar();
+        showToast(`Bulk updated ${count} units!`, 'success');
+      });
+
+      // Drawer Events
+      document.getElementById('drawerStatusBtns').addEventListener('click', (e) => {
+        const btn = e.target.closest('.drawer-status-btn');
+        if (btn) updateDrawerStatusBtns(btn.dataset.status);
+      });
+
+      ['editAreaSqYd', 'editRate', 'editPlcPct', 'editDiscount'].forEach(id => {
+        document.getElementById(id).addEventListener('input', recalcDrawerFinancials);
+      });
+
+      document.getElementById('btnAddPayment').addEventListener('click', () => {
+        const amt = Number(document.getElementById('payAmount').value) || 0;
+        if (amt <= 0) { showToast('Enter a valid payment amount.', 'warning'); return; }
+        drawerPayments.push({
+          id: Date.now(),
+          date: document.getElementById('payDate').value || new Date().toISOString().slice(0, 10),
+          amount: amt,
+          mode: document.getElementById('payMode').value,
+          label: document.getElementById('payLabel').value,
+          ref: document.getElementById('payRef').value.trim()
+        });
+        document.getElementById('payAmount').value = '';
+        document.getElementById('payRef').value = '';
+        renderDrawerPayments();
+      });
+
+      document.getElementById('paymentsList').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-del-pay]');
+        if (!btn) return;
+        drawerPayments.splice(Number(btn.dataset.delPay), 1);
+        renderDrawerPayments();
+      });
+
+      // Save Unit Form
+      document.getElementById('inspectorForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!ui.isAdmin) return;
+        const u = getUnitById(document.getElementById('editUnitId').value);
+        if (!u) return;
+
+        pushUndo({ type: 'unit', prev: JSON.parse(JSON.stringify(u)) });
+
+        const updated = Object.assign({}, u, {
+          status: drawerStatus,
+          label: document.getElementById('editLabel').value.trim() || u.label,
+          category: document.getElementById('editCategory').value,
+          areaSqYd: Number(document.getElementById('editAreaSqYd').value) || u.areaSqYd,
+          dimensions: document.getElementById('editDimensions').value.trim(),
+          zone: document.getElementById('editZone').value.trim(),
+          facing: document.getElementById('editFacing').value.trim(),
+          ratePerSqYd: Number(document.getElementById('editRate').value) || 0,
+          plcPct: Number(document.getElementById('editPlcPct').value) || 0,
+          discount: Number(document.getElementById('editDiscount').value) || 0,
+          buyerName: document.getElementById('editBuyerName').value.trim(),
+          phone: document.getElementById('editPhone').value.trim(),
+          executive: document.getElementById('editExecutive').value.trim(),
+          dealDate: document.getElementById('editDealDate').value,
+          driveDocLink: document.getElementById('editDriveDocLink').value.trim(),
+          remarks: document.getElementById('editRemarks').value.trim(),
+          payments: JSON.parse(JSON.stringify(drawerPayments))
+        });
+
+        await saveUnitToCloud(updated);
+        const name = updated.category === 'Residential' ? `Plot #${updated.label}` : updated.label;
+        await pushActivityLog(`Saved updates for ${name} (${updated.status})`);
+        closeAllDrawers();
+        showToast(`Saved ${name}!`, 'success');
+      });
+
+      document.getElementById('btnResetUnit').addEventListener('click', async () => {
+        const u = getUnitById(document.getElementById('editUnitId').value);
+        if (!u) return;
+        pushUndo({ type: 'unit', prev: JSON.parse(JSON.stringify(u)) });
+        const updated = Object.assign({}, u, {
+          status: 'Available', buyerName: '', phone: '', executive: '',
+          dealDate: '', plcPct: 0, discount: 0, payments: [], remarks: ''
+        });
+        await saveUnitToCloud(updated);
+        await pushActivityLog(`Reset ${u.category === 'Residential' ? 'Plot #' + u.label : u.label} to Available`);
+        closeAllDrawers();
+        showToast('Unit reset to Available', 'warning');
+      });
+
+      document.getElementById('btnDeleteCustomUnit').addEventListener('click', async () => {
+        const u = getUnitById(document.getElementById('editUnitId').value);
+        if (!u || !u.isCustom) return;
+        pushUndo({ type: 'delete', prev: JSON.parse(JSON.stringify(u)) });
+        ui.selectedIds.delete(u.id);
+        await deleteUnitFromCloud(u.id);
+        await pushActivityLog(`Deleted custom unit ${u.label}`);
+        closeAllDrawers();
+        showToast(`Deleted custom unit ${u.label}`, 'warning');
+      });
+
+      document.getElementById('btnCloseDrawer').addEventListener('click', closeAllDrawers);
+      document.getElementById('btnCancelDrawer').addEventListener('click', closeAllDrawers);
+      document.getElementById('btnCloseReadOnly').addEventListener('click', closeAllDrawers);
+      document.getElementById('btnCloseReadOnlyFooter').addEventListener('click', closeAllDrawers);
+      document.getElementById('inspectorBackdrop').addEventListener('click', closeAllDrawers);
+
+      // Undo
+      document.getElementById('btnUndo').addEventListener('click', async () => {
+        if (undoStack.length === 0) return;
+        const action = undoStack.pop();
+        document.getElementById('btnUndo').disabled = undoStack.length === 0;
+
+        if (action.type === 'unit' || action.type === 'delete') {
+          await saveUnitToCloud(action.prev);
+        } else if (action.type === 'bulk') {
+          action.prevUnits.forEach(pu => {
+            const idx = state.inventory.findIndex(u => u.id === pu.id);
+            if (idx >= 0) state.inventory[idx] = pu;
+          });
+          saveLocalState();
+          if (isCloudConnected && currentUser) {
+            const batch = writeBatch(db);
+            action.prevUnits.forEach(u => batch.set(getUnitDoc(u.id), u));
+            await batch.commit();
+          } else {
+            renderAll();
+          }
+        } else if (action.type === 'settings') {
+          await saveSettingsToCloud(action.prev);
+        }
+        await pushActivityLog('Undid last change');
+        showToast('Undid last change', 'info');
+      });
+
+      // Activity Log Modal
+      const actModal = document.getElementById('activityModal');
+      document.getElementById('btnActivityLog').addEventListener('click', () => {
+        renderActivityLogList();
+        actModal.classList.remove('hidden');
+      });
+      document.getElementById('btnCloseActivity').addEventListener('click', () => actModal.classList.add('hidden'));
+      actModal.addEventListener('click', (e) => { if (e.target === actModal) actModal.classList.add('hidden'); });
+
+      // Project Settings Modal
+      const setModal = document.getElementById('settingsModal');
+      document.getElementById('btnProjectSettings').addEventListener('click', () => {
+        document.getElementById('setColonyName').value = state.project.colonyName;
+        document.getElementById('setLocation').value = state.project.location;
+        document.getElementById('setTotalLand').value = state.project.totalLand;
+        document.getElementById('setPromoter').value = state.project.promoter;
+        document.getElementById('setResRate').value = state.project.defaultResRate || '';
+        document.getElementById('setComRate').value = state.project.defaultComRate || '';
+        document.getElementById('setAdminPin').value = state.project.adminPin || '1234';
+        document.getElementById('setShowPricesViewOnly').checked = !!state.project.showPricesInViewOnly;
+        document.getElementById('setShowDriveDocsViewOnly').checked = !!state.project.showDriveDocsInViewOnly;
+        setModal.classList.remove('hidden');
+      });
+      const closeSet = () => setModal.classList.add('hidden');
+      document.getElementById('btnCloseSettings').addEventListener('click', closeSet);
+      document.getElementById('btnCancelSettings').addEventListener('click', closeSet);
+
+      document.getElementById('btnApplyDefaultRates').addEventListener('click', async () => {
+        const resRate = Number(document.getElementById('setResRate').value) || 0;
+        const comRate = Number(document.getElementById('setComRate').value) || 0;
+        const batch = isCloudConnected && currentUser ? writeBatch(db) : null;
+        const prevUnits = [];
+        let updatedCount = 0;
+
+        state.inventory.forEach(u => {
+          if (u.status === 'Available') {
+            const targetRate = u.category === 'Residential' ? resRate : comRate;
+            if (targetRate > 0) {
+              prevUnits.push(JSON.parse(JSON.stringify(u)));
+              const updated = Object.assign({}, u, { ratePerSqYd: targetRate });
+              if (batch) batch.set(getUnitDoc(u.id), updated);
+              Object.assign(u, updated);
+              updatedCount++;
+            }
+          }
+        });
+
+        if (updatedCount === 0) {
+          showToast('Enter a positive rate above 0 to apply.', 'warning');
+          return;
+        }
+
+        pushUndo({ type: 'bulk', prevUnits });
+        saveLocalState();
+        if (batch) {
+          setSyncBadge('syncing', 'Updating Rates...');
+          await batch.commit();
+        } else {
+          renderAll();
+        }
+        if (state.project.autoSyncSheet && state.project.googleWebAppUrl) {
+          pushAllToGoogleSheet(true);
+        }
+        await pushActivityLog(`Applied default rates to ${updatedCount} Available units`);
+        showToast(`Applied default rates to ${updatedCount} Available units!`, 'success');
+      });
+
+      document.getElementById('settingsForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!ui.isAdmin) return;
+        const newPin = document.getElementById('setAdminPin').value.trim();
+        if (newPin.length < 4 || newPin.length > 8) {
+          showToast('Admin PIN must be 4 to 8 characters.', 'warning');
+          return;
+        }
+        pushUndo({ type: 'settings', prev: JSON.parse(JSON.stringify(state.project)) });
+        const updated = Object.assign({}, state.project, {
+          colonyName: document.getElementById('setColonyName').value.trim() || 'Grover Colony',
+          location: document.getElementById('setLocation').value.trim(),
+          totalLand: document.getElementById('setTotalLand').value.trim(),
+          promoter: document.getElementById('setPromoter').value.trim(),
+          defaultResRate: Number(document.getElementById('setResRate').value) || 0,
+          defaultComRate: Number(document.getElementById('setComRate').value) || 0,
+          adminPin: newPin,
+          showPricesInViewOnly: document.getElementById('setShowPricesViewOnly').checked,
+          showDriveDocsInViewOnly: document.getElementById('setShowDriveDocsViewOnly').checked
+        });
+        await saveSettingsToCloud(updated);
+        await pushActivityLog('Updated project settings & security options');
+        closeSet();
+        showToast('Project settings saved!', 'success');
+      });
+
+      // Per-Plot Drive Doc Link live button toggle & direct Google Drive file upload
+      document.getElementById('editDriveDocLink').addEventListener('input', updateDrawerDriveDocBtn);
+      document.getElementById('inputUploadPlotDriveDoc').addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const unitLabel = document.getElementById('editLabel').value.trim() || 'Plot';
+        await uploadPlotFileToGoogleDrive(file, unitLabel);
+        e.target.value = '';
+      });
+
+      // Google Drive & Sheets Hub Modal
+      const driveHubModal = document.getElementById('driveHubModal');
+      document.getElementById('appsScriptCodeBox').value = APPS_SCRIPT_CODE;
+
+      document.getElementById('btnDriveSyncHub').addEventListener('click', () => {
+        document.getElementById('driveSheetUrlInput').value = state.project.googleSheetUrl || DEFAULT_MASTER_SHEET_URL;
+        document.getElementById('driveFolderUrlInput').value = state.project.googleDriveFolderUrl || DEFAULT_DRIVE_FOLDER_URL;
+        document.getElementById('driveWebAppUrlInput').value = state.project.googleWebAppUrl || '';
+        document.getElementById('driveAutoSyncToggle').checked = !!state.project.autoSyncSheet;
+        document.getElementById('driveAutoLoadToggle').checked = state.project.autoLoadFromDrive !== false;
+
+        const isAdmin = ui.isAdmin;
+        ['driveSheetUrlInput', 'driveFolderUrlInput', 'driveWebAppUrlInput', 'driveAutoSyncToggle', 'driveAutoLoadToggle', 'btnSaveDriveConfig', 'btnPushToSheet'].forEach(id => {
+          document.getElementById(id).disabled = !isAdmin;
+          document.getElementById(id).classList.toggle('opacity-50', !isAdmin);
+        });
+        document.getElementById('driveAdminHint').classList.toggle('hidden', isAdmin);
+        driveHubModal.classList.remove('hidden');
+      });
+
+      const closeDriveHub = () => driveHubModal.classList.add('hidden');
+      document.getElementById('btnCloseDriveHub').addEventListener('click', closeDriveHub);
+      driveHubModal.addEventListener('click', (e) => { if (e.target === driveHubModal) closeDriveHub(); });
+
+      document.getElementById('btnSaveDriveConfig').addEventListener('click', async () => {
+        if (!ui.isAdmin) return;
+        const updated = Object.assign({}, state.project, {
+          googleSheetUrl: document.getElementById('driveSheetUrlInput').value.trim() || DEFAULT_MASTER_SHEET_URL,
+          googleDriveFolderUrl: document.getElementById('driveFolderUrlInput').value.trim() || DEFAULT_DRIVE_FOLDER_URL,
+          googleWebAppUrl: document.getElementById('driveWebAppUrlInput').value.trim(),
+          autoSyncSheet: document.getElementById('driveAutoSyncToggle').checked,
+          autoLoadFromDrive: document.getElementById('driveAutoLoadToggle').checked
+        });
+        await saveSettingsToCloud(updated);
+        await pushActivityLog('Updated Google Drive & Sheets Bridge configuration');
+        showToast('Google Drive Bridge config saved!', 'success');
+      });
+
+      document.getElementById('btnPullFromSheet').addEventListener('click', async () => {
+        const inputUrl = document.getElementById('driveWebAppUrlInput').value.trim();
+        if (inputUrl) state.project.googleWebAppUrl = inputUrl;
+        await pullFromGoogleSheet(false);
+      });
+
+      document.getElementById('btnPushToSheet').addEventListener('click', async () => {
+        if (!ui.isAdmin) return;
+        state.project.googleWebAppUrl = document.getElementById('driveWebAppUrlInput').value.trim();
+        await pushAllToGoogleSheet(false);
+      });
+
+      document.getElementById('btnLoadDriveFiles').addEventListener('click', async () => {
+        const inputUrl = document.getElementById('driveWebAppUrlInput').value.trim();
+        if (inputUrl) state.project.googleWebAppUrl = inputUrl;
+        await loadGoogleDriveFolderFiles();
+      });
+
+      document.getElementById('btnCopyConnectedLink').addEventListener('click', () => {
+        const webAppUrl = document.getElementById('driveWebAppUrlInput').value.trim() || state.project.googleWebAppUrl;
+        if (!webAppUrl) {
+          showToast('Enter and save your Drive Bridge Web App URL first.', 'warning');
+          return;
+        }
+        const baseUrl = window.location.origin + window.location.pathname;
+        const shareUrl = `${baseUrl}?driveSync=${encodeURIComponent(webAppUrl)}`;
+        const ta = document.createElement('textarea');
+        ta.value = shareUrl;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('Live Google Drive share link copied!', 'success');
+        } catch (err) {
+          showToast('Copy failed. Please try again.', 'error');
+        }
+        document.body.removeChild(ta);
+      });
+
+      document.getElementById('btnCopyAppsScript').addEventListener('click', () => {
+        const box = document.getElementById('appsScriptCodeBox');
+        box.select();
+        try {
+          document.execCommand('copy');
+          showToast('Google Apps Script copied to clipboard!', 'success');
+        } catch (err) {
+          showToast('Copy failed. Please select and copy manually.', 'error');
+        }
+      });
+
+      // Add Custom Unit Modal
+      const addModal = document.getElementById('addUnitModal');
+      document.getElementById('btnAddUnit').addEventListener('click', () => addModal.classList.remove('hidden'));
+      const closeAdd = () => addModal.classList.add('hidden');
+      document.getElementById('btnCloseAddUnit').addEventListener('click', closeAdd);
+      document.getElementById('btnCancelAddUnit').addEventListener('click', closeAdd);
+
+      document.getElementById('addUnitForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const label = document.getElementById('newUnitLabel').value.trim();
+        const category = document.getElementById('newUnitCategory').value;
+        const area = Number(document.getElementById('newUnitArea').value) || 0;
+        if (!label || area <= 0) return;
+
+        const newUnit = {
+          id: `CUSTOM-${Date.now()}`,
+          label,
+          sortOrder: state.inventory.length + 1,
+          category,
+          zone: document.getElementById('newUnitZone').value.trim() || 'Custom',
+          dimensions: document.getElementById('newUnitDims').value.trim() || 'Custom',
+          areaSqYd: area,
+          facing: document.getElementById('newUnitFacing').value.trim(),
+          isCustom: true,
+          status: 'Available',
+          ratePerSqYd: category === 'Residential' ? (state.project.defaultResRate || 0) : (state.project.defaultComRate || 0),
+          plcPct: 0,
+          discount: 0,
+          buyerName: '',
+          phone: '',
+          executive: '',
+          dealDate: '',
+          payments: [],
+          driveDocLink: '',
+          remarks: ''
+        };
+        await saveUnitToCloud(newUnit);
+        await pushActivityLog(`Added custom unit ${label} (${area} Sq.Yd)`);
+        document.getElementById('addUnitForm').reset();
+        closeAdd();
+        showToast(`Added custom unit ${label}!`, 'success');
+      });
+
+      // Copy WhatsApp Availability List (Grouped by Block)
+      document.getElementById('btnCopyWhatsApp').addEventListener('click', () => {
+        const availRes = state.inventory.filter(u => u.status === 'Available' && u.category === 'Residential');
+        const availSR = state.inventory.filter(u => u.status === 'Available' && u.category === 'Showroom');
+        const availHotel = state.inventory.filter(u => u.status === 'Available' && u.category === 'Hotel');
+
+        const byZone = {};
+        availRes.forEach(u => {
+          if (!byZone[u.zone]) byZone[u.zone] = [];
+          byZone[u.zone].push(u.label);
+        });
+
+        const zoneLines = Object.entries(byZone).map(([z, arr]) => `• ${z}: ${arr.join(', ')}`);
+
+        const text = [
+          `*${state.project.colonyName} — Live Availability*`,
+          `📍 ${state.project.location}`,
+          `🏢 ${state.project.promoter}`,
+          `📅 Updated: ${new Date().toLocaleDateString('en-IN')}`,
+          ``,
+          `✅ *Available Residential Plots (${availRes.length}):*`,
+          zoneLines.length ? zoneLines.join('\n') : 'None',
+          ``,
+          `🏪 *Available Showrooms (${availSR.length}):*`,
+          availSR.length ? availSR.map(u => `${u.label} (${u.areaSqYd} Sq.Yd)`).join(', ') : 'None',
+          ``,
+          `🏨 *Hotel Site:* ${availHotel.length ? 'Available (1,984 Sq. Yds.)' : 'Sold / Booked'}`
+        ].join('\n');
+
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('WhatsApp availability list copied!', 'success');
+        } catch (err) {
+          showToast('Copy failed. Please try again.', 'error');
+        }
+        document.body.removeChild(ta);
+      });
+
+      // Export CSV
+      document.getElementById('btnExportCsv').addEventListener('click', () => {
+        const headers = ['Unit ID', 'Plot/Unit', 'Category', 'Block/Zone', 'Dimensions', 'Area (Sq.Yd)', 'Facing', 'Status', 'Rate/Sq.Yd', 'PLC %', 'Discount', 'Total Value', 'Received', 'Balance', 'Buyer', 'Phone', 'Broker', 'Deal Date', 'Drive Doc Link', 'Remarks'];
+        const rows = state.inventory.map(u => {
+          const total = calcUnitTotal(u);
+          const recd = calcUnitReceived(u);
+          const bal = Math.max(0, total - recd);
+          return [
+            u.id, u.label, u.category, u.zone, u.dimensions, u.areaSqYd, u.facing, u.status,
+            u.ratePerSqYd, u.plcPct || 0, u.discount, total, recd, bal,
+            u.buyerName, u.phone, u.executive, u.dealDate, u.driveDocLink || '', u.remarks
+          ].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',');
+        });
+        const blob = new Blob(['\uFEFF' + [headers.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Grover_Colony_Inventory_${new Date().toISOString().slice(0, 10)}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Excel CSV exported!', 'success');
+      });
+
+      // Backup JSON
+      document.getElementById('btnBackupJson').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Grover_Colony_Cloud_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('JSON backup downloaded!', 'success');
+      });
+
+      // Restore JSON
+      document.getElementById('inputRestoreJson').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = async (ev) => {
+          try {
+            const parsed = JSON.parse(ev.target.result);
+            if (parsed && Array.isArray(parsed.inventory)) {
+              state.inventory = parsed.inventory;
+              if (parsed.project) state.project = Object.assign(getDefaultProject(), parsed.project);
+              saveLocalState();
+              if (isCloudConnected && currentUser) {
+                setSyncBadge('syncing', 'Restoring Cloud...');
+                const batch = writeBatch(db);
+                parsed.inventory.forEach(u => batch.set(getUnitDoc(u.id), u));
+                if (parsed.project) batch.set(getSettingsDoc(), state.project);
+                await batch.commit();
+              } else {
+                renderAll();
+              }
+              await pushActivityLog('Restored inventory from JSON backup');
+              showToast('Backup restored & synced!', 'success');
+            } else {
+              showToast('Invalid JSON backup file.', 'error');
+            }
+          } catch (err) {
+            showToast('Error reading JSON file.', 'error');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      // Print
+      document.getElementById('btnPrint').addEventListener('click', () => window.print());
+
+      // Reset Confirmation
+      const cModal = document.getElementById('confirmModal');
+      document.getElementById('btnResetAllFromSettings').addEventListener('click', () => {
+        closeSet();
+        cModal.classList.remove('hidden');
+      });
+      document.getElementById('btnCancelReset').addEventListener('click', () => cModal.classList.add('hidden'));
+      document.getElementById('btnConfirmReset').addEventListener('click', async () => {
+        const freshUnits = buildInitialInventory();
+        const prevCustomIds = state.inventory.filter(u => u.isCustom).map(u => u.id);
+        state.inventory = freshUnits;
+        saveLocalState();
+
+        if (isCloudConnected && currentUser) {
+          setSyncBadge('syncing', 'Resetting Cloud...');
+          const batch = writeBatch(db);
+          prevCustomIds.forEach(id => batch.delete(getUnitDoc(id)));
+          freshUnits.forEach(u => batch.set(getUnitDoc(u.id), u));
+          await batch.commit();
+        } else {
+          renderAll();
+        }
+        ui.selectedIds.clear();
+        await pushActivityLog('Reset all 105 units to Available');
+        cModal.classList.add('hidden');
+        showToast('All 105 units reset to Available', 'warning');
+      });
+    }
+
+    // =========================================================================
+    // 10. BOOTSTRAP
+    // =========================================================================
+    function bootstrapApp() {
+      bindEvents();
+      applyModeUI();
+      initCloudSync();
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', bootstrapApp);
+    } else {
+      bootstrapApp();
+    }
+  </script>
+</body>
+</html>
