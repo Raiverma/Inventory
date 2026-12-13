@@ -185,24 +185,6 @@
 
       <!-- Action Buttons -->
       <div class="flex items-center gap-1.5 flex-wrap no-print">
-        <!-- Google Drive & Sheets Quick Access -->
-        <a id="hdrMasterSheetLink" href="https://docs.google.com/spreadsheets/d/1kP9jdgEVU_LMwfGSr78FuGf1ifTaE16ytnS1NR6vJoM/edit" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-700/90 hover:bg-emerald-600 text-white border border-emerald-500/40 transition flex items-center gap-1.5 shadow-sm" title="Open Master Google Sheet">
-          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-8 14H7v-2h4v2zm0-4H7v-2h4v2zm0-4H7V7h4v2zm6 8h-4v-2h4v2zm0-4h-4v-2h4v2zm0-4h-4V7h4v2z"/></svg>
-          <span class="hidden sm:inline">Open Master Sheet</span>
-          <span class="sm:hidden">Sheet</span>
-        </a>
-
-        <a id="hdrDriveFolderLink" href="https://drive.google.com/drive/folders/1f5Nxp00DQadINA7utwjWoCOAPPKkpBh-" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-700/90 hover:bg-sky-600 text-white border border-sky-500/40 transition flex items-center gap-1.5 shadow-sm" title="Open Project Google Drive Folder">
-          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>
-          <span class="hidden sm:inline">Drive Folder</span>
-          <span class="sm:hidden">Drive</span>
-        </a>
-
-        <button id="btnDriveSyncHub" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/40 transition flex items-center gap-1.5 shadow-sm" title="Google Drive & Sheets 2-Way Sync Hub">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-          Drive Sync
-        </button>
-
         <!-- Admin / View-Only Mode Toggle -->
         <button id="btnUnlockAdmin" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#d4af37] hover:bg-amber-400 text-slate-950 transition flex items-center gap-1.5 shadow-sm">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
@@ -216,6 +198,22 @@
 
         <!-- Admin-Only Controls -->
         <div id="adminHeaderControls" class="hidden flex items-center gap-1.5 flex-wrap">
+          <a id="hdrMasterSheetLink" href="https://docs.google.com/spreadsheets/d/1kP9jdgEVU_LMwfGSr78FuGf1ifTaE16ytnS1NR6vJoM/edit" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-700/90 hover:bg-emerald-600 text-white border border-emerald-500/40 transition flex items-center gap-1.5 shadow-sm" title="Open Master Google Sheet">
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-8 14H7v-2h4v2zm0-4H7v-2h4v2zm0-4H7V7h4v2zm6 8h-4v-2h4v2zm0-4h-4v-2h4v2zm0-4h-4V7h4v2z"/></svg>
+            <span class="hidden sm:inline">Open Master Sheet</span>
+            <span class="sm:hidden">Sheet</span>
+          </a>
+
+          <a id="hdrDriveFolderLink" href="https://drive.google.com/drive/folders/1f5Nxp00DQadINA7utwjWoCOAPPKkpBh-" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-700/90 hover:bg-sky-600 text-white border border-sky-500/40 transition flex items-center gap-1.5 shadow-sm" title="Open Project Google Drive Folder">
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>
+            <span class="hidden sm:inline">Drive Folder</span>
+            <span class="sm:hidden">Drive</span>
+          </a>
+
+          <button id="btnDriveSyncHub" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/40 transition flex items-center gap-1.5 shadow-sm" title="Google Drive & Sheets 2-Way Sync Hub">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+            Drive Sync
+          </button>
           <button id="btnUndo" disabled class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 border border-slate-700 transition flex items-center gap-1" title="Undo last edit">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
             Undo
@@ -787,7 +785,6 @@
         <p class="text-xs text-slate-600">Enter Admin PIN to edit plots, record payments, and sync updates live.</p>
         <input id="pinInput" type="password" inputmode="numeric" maxlength="8" placeholder="••••" required class="w-full text-center tracking-[0.5em] text-lg font-bold px-3 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-slate-900" />
         <p id="pinError" class="hidden text-xs font-semibold text-rose-600">Incorrect PIN. Please try again.</p>
-        <p class="text-[11px] text-slate-400">Default PIN: <span class="font-semibold text-slate-600">1234</span> (changeable in Settings)</p>
         <div class="flex gap-2 pt-1">
           <button type="button" id="btnCancelPin" class="flex-1 py-2 rounded-lg text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200">Cancel</button>
           <button type="submit" class="flex-1 py-2 rounded-lg text-xs font-bold text-slate-950 bg-[#d4af37] hover:bg-amber-400">Unlock</button>
@@ -1543,6 +1540,7 @@
 
     // Cloud / Local Write Helpers
     async function saveUnitToCloud(unit) {
+      if (!ui.isAdmin) { showToast('Only Admin can edit.', 'warning'); return; }
       const idx = state.inventory.findIndex(u => u.id === unit.id);
       if (idx >= 0) state.inventory[idx] = unit;
       else state.inventory.push(unit);
@@ -1560,6 +1558,7 @@
     }
 
     async function deleteUnitFromCloud(unitId) {
+      if (!ui.isAdmin) { showToast('Only Admin can edit.', 'warning'); return; }
       state.inventory = state.inventory.filter(u => u.id !== unitId);
       saveLocalState();
 
@@ -1575,6 +1574,7 @@
     }
 
     async function saveSettingsToCloud(settings) {
+      if (!ui.isAdmin) { showToast('Only Admin can edit.', 'warning'); return; }
       state.project = Object.assign(getDefaultProject(), settings);
       saveLocalState();
       if (!isCloudConnected || !currentUser) {
@@ -1729,6 +1729,7 @@
     }
 
     async function pushAllToGoogleSheet(silent = false) {
+      if (!ui.isAdmin) return;
       const url = (state.project.googleWebAppUrl || '').trim();
       if (!url) {
         if (!silent) showToast('Enter your Google Drive Bridge Web App URL first.', 'warning');
@@ -1975,6 +1976,7 @@
     }
 
     async function uploadPlotFileToGoogleDrive(file, unitLabel) {
+      if (!ui.isAdmin) { showToast('Only Admin can upload.', 'warning'); return; }
       const url = (state.project.googleWebAppUrl || '').trim();
       const statusEl = document.getElementById('uploadDriveStatus');
       if (!url) {
@@ -3274,6 +3276,7 @@
       });
 
       document.getElementById('btnResetUnit').addEventListener('click', async () => {
+        if (!ui.isAdmin) return;
         const u = getUnitById(document.getElementById('editUnitId').value);
         if (!u) return;
         pushUndo({ type: 'unit', prev: JSON.parse(JSON.stringify(u)) });
@@ -3288,6 +3291,7 @@
       });
 
       document.getElementById('btnDeleteCustomUnit').addEventListener('click', async () => {
+        if (!ui.isAdmin) return;
         const u = getUnitById(document.getElementById('editUnitId').value);
         if (!u || !u.isCustom) return;
         pushUndo({ type: 'delete', prev: JSON.parse(JSON.stringify(u)) });
@@ -3306,7 +3310,7 @@
 
       // Undo
       document.getElementById('btnUndo').addEventListener('click', async () => {
-        if (undoStack.length === 0) return;
+        if (!ui.isAdmin || undoStack.length === 0) return;
         const action = undoStack.pop();
         document.getElementById('btnUndo').disabled = undoStack.length === 0;
 
@@ -3363,6 +3367,7 @@
       document.getElementById('btnCancelSettings').addEventListener('click', closeSet);
 
       document.getElementById('btnApplyDefaultRates').addEventListener('click', async () => {
+        if (!ui.isAdmin) return;
         const resRate = Number(document.getElementById('setResRate').value) || 0;
         const comRate = Number(document.getElementById('setComRate').value) || 0;
         const batch = isCloudConnected && currentUser ? writeBatch(db) : null;
@@ -3542,6 +3547,7 @@
 
       document.getElementById('addUnitForm').addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (!ui.isAdmin) return;
         const label = document.getElementById('newUnitLabel').value.trim();
         const category = document.getElementById('newUnitCategory').value;
         const area = Number(document.getElementById('newUnitArea').value) || 0;
@@ -3661,6 +3667,7 @@
 
       // Restore JSON
       document.getElementById('inputRestoreJson').addEventListener('change', (e) => {
+        if (!ui.isAdmin) return;
         const file = e.target.files[0];
         if (!file) return;
         const reader = new FileReader();
@@ -3707,6 +3714,7 @@
       });
       document.getElementById('btnCancelReset').addEventListener('click', () => cModal.classList.add('hidden'));
       document.getElementById('btnConfirmReset').addEventListener('click', async () => {
+        if (!ui.isAdmin) return;
         const freshUnits = buildInitialInventory();
         const prevCustomIds = state.inventory.filter(u => u.isCustom).map(u => u.id);
         state.inventory = freshUnits;
