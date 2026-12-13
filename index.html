@@ -1107,6 +1107,7 @@
     const DEFAULT_DRIVE_FOLDER_ID = '1f5Nxp00DQadINA7utwjWoCOAPPKkpBh-';
     // Embedded Live Google Drive & Sheets Bridge Web App URL (auto-syncs for all visitors)
     const DEFAULT_GOOGLE_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbyxQxIRGCqbOFLOg56TPm1dvWhUrKWaSnh6JUaQI3Ez4fIDPdKvbH6O-qlPnaPPQmST/exec';
+    const DEFAULT_ADMIN_PIN = '8585';
     const LOCAL_STORAGE_KEY = 'grover_colony_inventory_cloud_fallback_v2';
 
     function getDefaultProject() {
@@ -1117,7 +1118,7 @@
         promoter: 'Parveen Promoters & Developers',
         defaultResRate: 0,
         defaultComRate: 0,
-        adminPin: '8585',
+        adminPin: DEFAULT_ADMIN_PIN,
         showPricesInViewOnly: false,
         showDriveDocsInViewOnly: false,
         googleSheetUrl: DEFAULT_MASTER_SHEET_URL,
@@ -1358,6 +1359,9 @@
         }
         if (parsed && parsed.project) {
           state.project = Object.assign(getDefaultProject(), parsed.project);
+          if (DEFAULT_ADMIN_PIN !== '1234' && state.project.adminPin === '1234') {
+            state.project.adminPin = DEFAULT_ADMIN_PIN;
+          }
         }
         if (parsed && Array.isArray(parsed.activityLog)) {
           state.activityLog = parsed.activityLog;
@@ -2928,7 +2932,7 @@
       document.getElementById('pinForm').addEventListener('submit', (e) => {
         e.preventDefault();
         const entered = document.getElementById('pinInput').value.trim();
-        const correctPin = String(state.project.adminPin || '1234');
+        const correctPin = String(state.project.adminPin || DEFAULT_ADMIN_PIN);
         if (entered === correctPin) {
           ui.isAdmin = true;
           closePin();
@@ -3357,7 +3361,7 @@
         document.getElementById('setPromoter').value = state.project.promoter;
         document.getElementById('setResRate').value = state.project.defaultResRate || '';
         document.getElementById('setComRate').value = state.project.defaultComRate || '';
-        document.getElementById('setAdminPin').value = state.project.adminPin || '1234';
+        document.getElementById('setAdminPin').value = state.project.adminPin || DEFAULT_ADMIN_PIN;
         document.getElementById('setShowPricesViewOnly').checked = !!state.project.showPricesInViewOnly;
         document.getElementById('setShowDriveDocsViewOnly').checked = !!state.project.showDriveDocsInViewOnly;
         setModal.classList.remove('hidden');
