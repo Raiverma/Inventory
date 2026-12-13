@@ -1290,6 +1290,7 @@
 
     let undoStack = [];
     let drawerPayments = [];
+    let drawerStatus = 'Available';
     // Automatically migrate legacy P-31..P-34, P-60, P-61, and P-71..P-74 records to Flats (C, B, A)
     function migrateLegacyPlotsToFlats(units) {
       if (!Array.isArray(units)) return units;
