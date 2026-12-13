@@ -412,6 +412,7 @@
         <select id="categoryFilter" class="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900">
           <option value="all">All Categories</option>
           <option value="Residential">Residential</option>
+          <option value="Flat">Flats</option>
           <option value="Showroom">Showrooms</option>
           <option value="Hotel">Hotel Site</option>
         </select>
@@ -605,6 +606,7 @@
             <label class="block text-[11px] font-medium text-slate-600 mb-1">Category</label>
             <select id="editCategory" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-slate-900">
               <option value="Residential">Residential</option>
+              <option value="Flat">Flat</option>
               <option value="Showroom">Showroom</option>
               <option value="Hotel">Hotel</option>
             </select>
@@ -883,6 +885,7 @@
             <label class="block font-medium text-slate-700 mb-1">Category</label>
             <select id="newUnitCategory" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
               <option value="Residential">Residential</option>
+              <option value="Flat">Flat</option>
               <option value="Showroom">Showroom</option>
               <option value="Hotel">Hotel</option>
             </select>
@@ -1106,7 +1109,7 @@
     const DEFAULT_DRIVE_FOLDER_URL = 'https://drive.google.com/drive/folders/1f5Nxp00DQadINA7utwjWoCOAPPKkpBh-';
     const DEFAULT_DRIVE_FOLDER_ID = '1f5Nxp00DQadINA7utwjWoCOAPPKkpBh-';
     // Embedded Live Google Drive & Sheets Bridge Web App URL (auto-syncs for all visitors)
-    const DEFAULT_GOOGLE_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwpVC3aIdKFfzYuPYJKE-h-5Y3NG1Rt0CfxRaDKY1nUrbtmfEVqc6qiV-CTheIKeCLs/exec';
+    const DEFAULT_GOOGLE_WEB_APP_URL = '';
     const LOCAL_STORAGE_KEY = 'grover_colony_inventory_cloud_fallback_v2';
 
     function getDefaultProject() {
@@ -1157,15 +1160,30 @@
         });
       };
 
-      // 1. North Strip (71–81) — 11 plots
-      addUnit('P-71', '71', 'Residential', 'North Strip (71–81)', `20'-9" × 45'-0"`, 103.75, 'Corner');
+      // 1. North Strip (71–81) — Plot 71 converted to 3 flats (C, B, A)
+      addUnit('F-71C', '71 C', 'Flat', 'North Strip (71–81)', `20'-9" × 45'-0"`, 103.75, 'Second Floor (Top) • Corner');
+      addUnit('F-71B', '71 B', 'Flat', 'North Strip (71–81)', `20'-9" × 45'-0"`, 103.75, 'First Floor • Corner');
+      addUnit('F-71A', '71 A', 'Flat', 'North Strip (71–81)', `20'-9" × 45'-0"`, 103.75, 'Ground Floor • Corner');
       for (let p = 72; p <= 81; p++) {
-        addUnit(`P-${p}`, `${p}`, 'Residential', 'North Strip (71–81)', `21'-4.5" × 45'-0"`, 106.87, p === 81 ? 'Near Temple' : 'South Facing');
+        if (p <= 74) {
+          addUnit(`F-${p}C`, `${p} C`, 'Flat', 'North Strip (71–81)', `21'-4.5" × 45'-0"`, 106.87, 'Second Floor (Top) • South Facing');
+          addUnit(`F-${p}B`, `${p} B`, 'Flat', 'North Strip (71–81)', `21'-4.5" × 45'-0"`, 106.87, 'First Floor • South Facing');
+          addUnit(`F-${p}A`, `${p} A`, 'Flat', 'North Strip (71–81)', `21'-4.5" × 45'-0"`, 106.87, 'Ground Floor • South Facing');
+        } else {
+          addUnit(`P-${p}`, `${p}`, 'Residential', 'North Strip (71–81)', `21'-4.5" × 45'-0"`, 106.87, p === 81 ? 'Near Temple' : 'South Facing');
+        }
       }
 
       // 2. West 60' Wide Road Column (34 down to 15) — 20 plots
       for (let p = 34; p >= 27; p--) {
-        addUnit(`P-${p}`, `${p}`, 'Residential', 'West Column (15–34)', `20'-0" × 45'-0"`, 100.00, p === 34 ? "Corner • 60' Road" : "60' Road");
+        if (p >= 31 && p <= 34) {
+          const cornerTag = p === 34 ? " • Corner • 60' Road" : " • 60' Road";
+          addUnit(`F-${p}C`, `${p} C`, 'Flat', 'West Column (15–34)', `20'-0" × 45'-0"`, 100.00, `Second Floor${cornerTag}`);
+          addUnit(`F-${p}B`, `${p} B`, 'Flat', 'West Column (15–34)', `20'-0" × 45'-0"`, 100.00, `First Floor${cornerTag}`);
+          addUnit(`F-${p}A`, `${p} A`, 'Flat', 'West Column (15–34)', `20'-0" × 45'-0"`, 100.00, `Ground Floor${cornerTag}`);
+        } else {
+          addUnit(`P-${p}`, `${p}`, 'Residential', 'West Column (15–34)', `20'-0" × 45'-0"`, 100.00, "60' Road");
+        }
       }
       for (let p = 26; p >= 16; p--) {
         addUnit(`P-${p}`, `${p}`, 'Residential', 'West Column (15–34)', `20'-5" × 45'-0"`, 102.22, "60' Road");
@@ -1180,7 +1198,13 @@
       });
       [64, 63, 62, 61, 60, 59].forEach((p, idx) => {
         const isWest = idx === 0, isEast = idx === 5;
-        addUnit(`P-${p}`, `${p}`, 'Residential', cb1, isWest ? `23'-6" × 45'-0"` : isEast ? `23'-9" × 45'-0"` : `20'-0" × 45'-0"`, isWest ? 117.50 : isEast ? 118.75 : 100.00, (isWest || isEast) ? 'Corner' : '');
+        if (p === 61 || p === 60) {
+          addUnit(`F-${p}C`, `${p} C`, 'Flat', cb1, `20'-0" × 45'-0"`, 100.00, 'Second Floor (Top)');
+          addUnit(`F-${p}B`, `${p} B`, 'Flat', cb1, `20'-0" × 45'-0"`, 100.00, 'First Floor');
+          addUnit(`F-${p}A`, `${p} A`, 'Flat', cb1, `20'-0" × 45'-0"`, 100.00, 'Ground Floor');
+        } else {
+          addUnit(`P-${p}`, `${p}`, 'Residential', cb1, isWest ? `23'-6" × 45'-0"` : isEast ? `23'-9" × 45'-0"` : `20'-0" × 45'-0"`, isWest ? 117.50 : isEast ? 118.75 : 100.00, (isWest || isEast) ? 'Corner' : '');
+        }
       });
 
       // 4. Central Block 2 (middle center): 58–53 / 47–52
@@ -1266,7 +1290,64 @@
 
     let undoStack = [];
     let drawerPayments = [];
-    let drawerStatus = 'Available';
+    // Automatically migrate legacy P-31..P-34, P-60, P-61, and P-71..P-74 records to Flats (C, B, A)
+    function migrateLegacyPlotsToFlats(units) {
+      if (!Array.isArray(units)) return units;
+      let next = units.slice();
+      const targets = [
+        { plotNum: '71', defaultZone: 'North Strip (71–81)', defaultOrder: 1, floorSuffix: ' • Corner' },
+        { plotNum: '72', defaultZone: 'North Strip (71–81)', defaultOrder: 2, floorSuffix: ' • South Facing' },
+        { plotNum: '73', defaultZone: 'North Strip (71–81)', defaultOrder: 3, floorSuffix: ' • South Facing' },
+        { plotNum: '74', defaultZone: 'North Strip (71–81)', defaultOrder: 4, floorSuffix: ' • South Facing' },
+        { plotNum: '34', defaultZone: 'West Column (15–34)', defaultOrder: 12, floorSuffix: " • Corner • 60' Road" },
+        { plotNum: '33', defaultZone: 'West Column (15–34)', defaultOrder: 13, floorSuffix: " • 60' Road" },
+        { plotNum: '32', defaultZone: 'West Column (15–34)', defaultOrder: 14, floorSuffix: " • 60' Road" },
+        { plotNum: '31', defaultZone: 'West Column (15–34)', defaultOrder: 15, floorSuffix: " • 60' Road" },
+        { plotNum: '61', defaultZone: 'Central Block 1 (59–70)', defaultOrder: 41, floorSuffix: '' },
+        { plotNum: '60', defaultZone: 'Central Block 1 (59–70)', defaultOrder: 42, floorSuffix: '' }
+      ];
+      targets.forEach(({ plotNum, defaultZone, defaultOrder, floorSuffix }) => {
+        const idx = next.findIndex(u => u && u.id === `P-${plotNum}`);
+        if (idx === -1) return;
+        const legacy = next[idx];
+        const baseOrder = Number(legacy.sortOrder) || defaultOrder;
+        const flats = [
+          { id: `F-${plotNum}C`, label: `${plotNum} C`, facing: `Second Floor (Top)${floorSuffix}`, offset: 0 },
+          { id: `F-${plotNum}B`, label: `${plotNum} B`, facing: `First Floor${floorSuffix}`, offset: 0.1 },
+          { id: `F-${plotNum}A`, label: `${plotNum} A`, facing: `Ground Floor${floorSuffix}`, offset: 0.2 }
+        ].map((f, i) => ({
+          id: f.id,
+          label: f.label,
+          sortOrder: baseOrder + f.offset,
+          category: 'Flat',
+          zone: legacy.zone || defaultZone,
+          dimensions: legacy.dimensions || `20'-0" × 45'-0"`,
+          areaSqYd: Number(legacy.areaSqYd) || 100.00,
+          facing: f.facing,
+          isCustom: false,
+          status: i === 2 ? (legacy.status || 'Available') : 'Available',
+          ratePerSqYd: i === 2 ? (Number(legacy.ratePerSqYd) || 0) : 0,
+          plcPct: i === 2 ? (Number(legacy.plcPct) || 0) : 0,
+          discount: i === 2 ? (Number(legacy.discount) || 0) : 0,
+          buyerName: i === 2 ? (legacy.buyerName || '') : '',
+          phone: i === 2 ? (legacy.phone || '') : '',
+          executive: i === 2 ? (legacy.executive || '') : '',
+          dealDate: i === 2 ? (legacy.dealDate || '') : '',
+          payments: i === 2 && Array.isArray(legacy.payments) ? legacy.payments : [],
+          driveDocLink: i === 2 ? (legacy.driveDocLink || '') : '',
+          remarks: i === 2 ? (legacy.remarks || '') : ''
+        }));
+        next.splice(idx, 1, ...flats);
+      });
+      return next;
+    }
+
+    function formatUnitTitle(u) {
+      if (!u) return '';
+      if (u.category === 'Residential') return `Plot #${u.label}`;
+      if (u.category === 'Flat') return `Flat ${u.label}`;
+      return u.label;
+    }
 
     // LocalStorage Fallback (keeps edits saved when offline / standalone)
     function loadLocalState() {
@@ -1275,7 +1356,7 @@
         if (!raw) return;
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.inventory) && parsed.inventory.length > 0) {
-          state.inventory = parsed.inventory;
+          state.inventory = migrateLegacyPlotsToFlats(parsed.inventory);
         }
         if (parsed && parsed.project) {
           state.project = Object.assign(getDefaultProject(), parsed.project);
@@ -1333,11 +1414,14 @@
       loadLocalState();
 
       // Check if a live Google Drive Bridge URL was provided in the page URL (?driveSync=...)
+      // or in the window/global project config so anyone opening the link gets live Drive data
       try {
         const params = new URLSearchParams(window.location.search);
-        const paramUrl = params.get('driveSync');
-        if (paramUrl && paramUrl.startsWith('https://script.google.com/')) {
-          state.project.googleWebAppUrl = paramUrl.trim();
+        const paramUrl = params.get('driveSync') || params.get('gDriveUrl') || params.get('webAppUrl');
+        const injectedUrl = (typeof window !== 'undefined' && (window.__GROVER_DRIVE_WEB_APP_URL__ || window.GROVER_DRIVE_URL)) || '';
+        const resolvedUrl = (paramUrl || injectedUrl || state.project.googleWebAppUrl || DEFAULT_GOOGLE_WEB_APP_URL || '').trim();
+        if (resolvedUrl && resolvedUrl.startsWith('http')) {
+          state.project.googleWebAppUrl = resolvedUrl;
           state.project.autoLoadFromDrive = true;
           saveLocalState();
         }
@@ -1345,22 +1429,19 @@
         console.warn('URL param check skipped:', e);
       }
 
-      if (!state.project.googleWebAppUrl && DEFAULT_GOOGLE_WEB_APP_URL) {
-        state.project.googleWebAppUrl = DEFAULT_GOOGLE_WEB_APP_URL;
-      }
-
       renderAll();
 
-      // If Google Drive Bridge URL is configured and autoLoadFromDrive is enabled, pull live data from Google Drive
-      if (state.project.googleWebAppUrl && state.project.autoLoadFromDrive) {
-        pullFromGoogleSheet(true);
-        // Gently poll Google Drive every 30s when reachable and idle so clients & brokers always see live updates
+      // Always pull fresh live data from Google Drive when a Bridge Web App URL is present
+      // so shared links never stay stuck on stale/local data
+      if (state.project.googleWebAppUrl) {
+        await pullFromGoogleSheet(true);
+        // Gently poll Google Drive every 20s when reachable and idle so clients & brokers always see live updates
         setInterval(() => {
           const drawerOpen = !document.getElementById('inspectorDrawer').classList.contains('translate-x-full');
-          if (!isCloudConnected && driveSyncReachable && !drawerOpen && state.project.googleWebAppUrl && state.project.autoLoadFromDrive && document.visibilityState === 'visible') {
+          if (!isCloudConnected && driveSyncReachable && !drawerOpen && state.project.googleWebAppUrl && state.project.autoLoadFromDrive !== false && document.visibilityState === 'visible') {
             pullFromGoogleSheet(true);
           }
-        }, 30000);
+        }, 20000);
       }
 
       try {
@@ -1422,7 +1503,7 @@
           const list = [];
           snap.forEach(d => list.push(d.data()));
           if (list.length > 0) {
-            state.inventory = list;
+            state.inventory = migrateLegacyPlotsToFlats(list);
             saveLocalState();
           }
           setSyncBadge('online', 'Online Live Sync');
@@ -1582,66 +1663,10 @@
       "}",
       "",
       "function doGet(e) {",
-      "  try {",
-      "    const action = (e && e.parameter && e.parameter.action) ? e.parameter.action : 'pull';",
-      "    if (action === 'listFiles') {",
-      "      const folder = getProjectFolder();",
-      "      const list = [];",
-      "      const collect = function(fldr, tag) {",
-      "        const it = fldr.getFiles();",
-      "        while (it.hasNext()) {",
-      "          const f = it.next();",
-      "          list.push({",
-      "            id: f.getId(), name: f.getName(), url: f.getUrl(),",
-      "            mimeType: f.getMimeType(), folder: tag,",
-      "            updated: f.getLastUpdated().toISOString()",
-      "          });",
-      "        }",
-      "      };",
-      "      collect(folder, 'Main Folder');",
-      "      const subIt = folder.getFoldersByName(DOCS_SUBFOLDER_NAME);",
-      "      if (subIt.hasNext()) collect(subIt.next(), DOCS_SUBFOLDER_NAME);",
-      "      list.sort(function(a, b) { return b.updated.localeCompare(a.updated); });",
-      "      return jsonResponse({ status: 'ok', files: list });",
-      "    }",
-      "",
-      "    const sh = getOrCreateSheet();",
-      "    const data = sh.getDataRange().getValues();",
-      "    if (data.length <= 1) {",
-      "      const folder = getProjectFolder();",
-      "      const files = folder.getFilesByName(JSON_BACKUP_NAME);",
-      "      if (files.hasNext()) {",
-      "        try {",
-      "          const snap = JSON.parse(files.next().getBlob().getDataAsString());",
-      "          return jsonResponse({ status: 'ok', source: 'drive-json', units: snap.units || [] });",
-      "        } catch (err) {}",
-      "      }",
-      "      return jsonResponse({ status: 'ok', source: 'sheet', units: [] });",
-      "    }",
-      "    const hdrs = data[0];",
-      "    const units = [];",
-      "    for (let i = 1; i < data.length; i++) {",
-      "      const row = data[i];",
-      "      if (!row[0]) continue;",
-      "      const obj = {};",
-      "      hdrs.forEach(function(h, idx) { obj[h] = row[idx]; });",
-      "      let payments = [];",
-      "      try { payments = obj.paymentsJson ? JSON.parse(obj.paymentsJson) : []; } catch (err) {}",
-      "      units.push({",
-      "        id: String(obj.id), label: String(obj.label || ''), sortOrder: Number(obj.sortOrder) || i,",
-      "        category: String(obj.category || 'Residential'), zone: String(obj.zone || ''),",
-      "        dimensions: String(obj.dimensions || ''), areaSqYd: Number(obj.areaSqYd) || 0,",
-      "        facing: String(obj.facing || ''), status: String(obj.status || 'Available'),",
-      "        ratePerSqYd: Number(obj.ratePerSqYd) || 0, plcPct: Number(obj.plcPct) || 0,",
-      "        discount: Number(obj.discount) || 0, buyerName: String(obj.buyerName || ''),",
-      "        phone: String(obj.phone || ''), executive: String(obj.executive || ''),",
-      "        dealDate: String(obj.dealDate || ''), driveDocLink: String(obj.driveDocLink || ''),",
-      "        remarks: String(obj.remarks || ''), payments: payments, isCustom: String(obj.isCustom) === 'true'",
-      "      });",
-      "    }",
-      "    return jsonResponse({ status: 'ok', source: 'sheet', units: units });",
+// ... existing code ... -->
+      "    return jsonResponse({ status: 'ok', source: 'sheet', units: units }, cb);",
       "  } catch (err) {",
-      "    return jsonResponse({ status: 'error', message: String(err) });",
+      "    return jsonResponse({ status: 'error', message: String(err) }, cb);",
       "  }",
       "}",
       "",
@@ -1744,7 +1769,6 @@
           throw new Error((json && json.message) || 'Unexpected response');
         }
       } catch (err) {
-        // Fallback: Google Apps Script POST redirects can fail CORS read in some sandboxes even though no-cors delivers the payload
         try {
           await fetch(url, {
             method: 'POST',
@@ -1776,6 +1800,42 @@
       }
     }
 
+    function pullViaJsonp(baseUrl, action = 'pull', timeoutMs = 8000) {
+      return new Promise((resolve, reject) => {
+        const cbName = '__groverJsonpCb_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
+        const script = document.createElement('script');
+        let finished = false;
+
+        const cleanup = () => {
+          if (finished) return;
+          finished = true;
+          try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+          if (script.parentNode) script.parentNode.removeChild(script);
+        };
+
+        const timer = setTimeout(() => {
+          cleanup();
+          reject(new Error('JSONP timeout'));
+        }, timeoutMs);
+
+        window[cbName] = (data) => {
+          clearTimeout(timer);
+          cleanup();
+          resolve(data);
+        };
+
+        script.onerror = () => {
+          clearTimeout(timer);
+          cleanup();
+          reject(new Error('JSONP script load error'));
+        };
+
+        const sep = baseUrl.includes('?') ? '&' : '?';
+        script.src = `${baseUrl}${sep}action=${encodeURIComponent(action)}&callback=${encodeURIComponent(cbName)}&t=${Date.now()}`;
+        document.head.appendChild(script);
+      });
+    }
+
     async function pullFromGoogleSheet(silent = false) {
       const url = (state.project.googleWebAppUrl || '').trim();
       if (!url) {
@@ -1788,6 +1848,8 @@
         pill.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800';
       }
       if (!isCloudConnected && !silent) setSyncBadge('syncing', 'Loading Google Drive...');
+
+      let json = null;
       try {
         const sep = url.includes('?') ? '&' : '?';
         const res = await fetch(`${url}${sep}action=pull&t=${Date.now()}`, {
@@ -1798,46 +1860,54 @@
           cache: 'no-store'
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
-        if (json && json.status === 'ok' && Array.isArray(json.units)) {
-          driveSyncReachable = true;
-          setDriveDiagnosticVisible(false);
-          if (json.units.length === 0) {
-            if (pill) {
-              pill.textContent = 'Connected (Drive Empty)';
-              pill.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
-            }
-            if (!isCloudConnected) setSyncBadge('online', 'Google Drive Ready');
-            if (!silent) showToast('Connected! Click "Push All to Drive & Sheet" to save initial 105 units.', 'info');
-            return;
-          }
-          if (isCloudConnected && currentUser) {
-            const batch = writeBatch(db);
-            json.units.forEach(u => batch.set(getUnitDoc(u.id), u));
-            await batch.commit();
-          } else {
-            state.inventory = json.units;
-            saveLocalState();
-            renderAll();
-            setSyncBadge('online', 'Google Drive Live');
-          }
+        json = await res.json();
+      } catch (fetchErr) {
+        try {
+          json = await pullViaJsonp(url, 'pull', 9000);
+        } catch (jsonpErr) {
+          json = null;
+        }
+      }
+
+      if (json && json.status === 'ok' && Array.isArray(json.units)) {
+        driveSyncReachable = true;
+        setDriveDiagnosticVisible(false);
+        if (json.units.length === 0) {
           if (pill) {
-            pill.textContent = `Drive Live (${json.units.length} units)`;
+            pill.textContent = 'Connected (Drive Empty)';
             pill.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
           }
-          if (!silent) {
-            await pushActivityLog(`Pulled ${json.units.length} live units from Google Drive`);
-            showToast(`Loaded ${json.units.length} live units from Google Drive!`, 'success');
-          }
-        } else {
-          throw new Error((json && json.message) || 'Invalid JSON from Drive Bridge');
+          if (!isCloudConnected) setSyncBadge('online', 'Google Drive Ready');
+          if (!silent) showToast('Connected! Click "Push All to Drive & Sheet" to save initial units.', 'info');
+          return;
         }
-      } catch (err) {
+        if (isCloudConnected && currentUser) {
+          const migrated = migrateLegacyPlotsToFlats(json.units);
+          const batch = writeBatch(db);
+          migrated.forEach(u => batch.set(getUnitDoc(u.id), u));
+          ['P-34', 'P-33', 'P-32', 'P-31', 'P-60', 'P-61', 'P-71', 'P-72', 'P-73', 'P-74'].forEach(legacyId => {
+            if (json.units.some(u => u && u.id === legacyId)) {
+              batch.delete(getUnitDoc(legacyId));
+            }
+          });
+          await batch.commit();
+        } else {
+          state.inventory = migrateLegacyPlotsToFlats(json.units);
+          saveLocalState();
+          renderAll();
+          setSyncBadge('online', 'Google Drive Live');
+        }
+        if (pill) {
+          pill.textContent = `Drive Live (${json.units.length} units)`;
+          pill.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+        }
+        if (!silent) {
+          await pushActivityLog(`Pulled ${json.units.length} live units from Google Drive`);
+          showToast(`Loaded ${json.units.length} live units from Google Drive!`, 'success');
+        }
+      } else {
         driveSyncReachable = false;
         setDriveDiagnosticVisible(true);
-        if (!silent) {
-          console.warn('Pull from Drive failed:', err?.message || err);
-        }
         if (pill) {
           pill.textContent = silent ? 'Drive Offline (Local Mode)' : 'Fetch Blocked — Check URL';
           pill.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800';
@@ -1857,6 +1927,7 @@
         return;
       }
       box.innerHTML = '<div class="p-3 text-sky-700 text-center font-medium">Loading files from Google Drive...</div>';
+      let json = null;
       try {
         const sep = url.includes('?') ? '&' : '?';
         const res = await fetch(`${url}${sep}action=listFiles&t=${Date.now()}`, {
@@ -1867,31 +1938,35 @@
           cache: 'no-store'
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
-        if (json && json.status === 'ok' && Array.isArray(json.files)) {
-          driveSyncReachable = true;
-          setDriveDiagnosticVisible(false);
-          if (json.files.length === 0) {
-            box.innerHTML = '<div class="p-3 text-slate-400 text-center">No files found in the Google Drive folder yet.</div>';
-            return;
-          }
-          box.innerHTML = json.files.map(f => `
-            <div class="px-3 py-2 flex items-center justify-between gap-2 hover:bg-slate-50">
-              <div class="min-w-0">
-                <div class="font-semibold text-slate-800 truncate">${escapeHtml(f.name)}</div>
-                <div class="text-[10px] text-slate-400">${escapeHtml(f.folder || 'Drive')} • ${f.updated ? new Date(f.updated).toLocaleDateString('en-IN') : ''}</div>
-              </div>
-              <a href="${escapeHtml(f.url)}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded bg-sky-50 hover:bg-sky-100 text-sky-700 font-bold border border-sky-200 whitespace-nowrap">
-                Open ↗
-              </a>
-            </div>
-          `).join('');
-          showToast(`Loaded ${json.files.length} files from Google Drive!`, 'success');
-        } else {
-          throw new Error((json && json.message) || 'Unexpected file list response');
+        json = await res.json();
+      } catch (e) {
+        try {
+          json = await pullViaJsonp(url, 'listFiles', 9000);
+        } catch (e2) {
+          json = null;
         }
-      } catch (err) {
-        console.warn('Drive file list unavailable:', err?.message || err);
+      }
+
+      if (json && json.status === 'ok' && Array.isArray(json.files)) {
+        driveSyncReachable = true;
+        setDriveDiagnosticVisible(false);
+        if (json.files.length === 0) {
+          box.innerHTML = '<div class="p-3 text-slate-400 text-center">No files found in the Google Drive folder yet.</div>';
+          return;
+        }
+        box.innerHTML = json.files.map(f => `
+          <div class="px-3 py-2 flex items-center justify-between gap-2 hover:bg-slate-50">
+            <div class="min-w-0">
+              <div class="font-semibold text-slate-800 truncate">${escapeHtml(f.name)}</div>
+              <div class="text-[10px] text-slate-400">${escapeHtml(f.folder || 'Drive')} • ${f.updated ? new Date(f.updated).toLocaleDateString('en-IN') : ''}</div>
+            </div>
+            <a href="${escapeHtml(f.url)}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded bg-sky-50 hover:bg-sky-100 text-sky-700 font-bold border border-sky-200 whitespace-nowrap">
+              Open ↗
+            </a>
+          </div>
+        `).join('');
+        showToast(`Loaded ${json.files.length} files from Google Drive!`, 'success');
+      } else {
         setDriveDiagnosticVisible(true);
         box.innerHTML = '<div class="p-3 text-amber-700 text-center">Could not list Drive files here. Click "Test URL in New Tab ↗" above or open directly on GitHub Pages.</div>';
         showToast('Drive folder fetch blocked—check deployment permissions.', 'warning');
@@ -2350,18 +2425,61 @@
         `);
       };
 
-      // 1. North Strip (Plots 71–81)
-      drawPlot('P-71', 102, 30, 54, 80, { subText: '103.75' });
+      // 1. North Strip (Plots 71–81) — Plot 71 split into 3 stacked Flat tiles (C, B, A)
+      {
+        const x = 102, y = 30, w = 54, h = 80;
+        const pad = 2.5, gap = 2;
+        const innerX = x + pad;
+        const innerW = w - pad * 2;
+        const tileH = (h - pad * 2 - gap * 2) / 3;
+        const flatIds = ['F-71C', 'F-71B', 'F-71A'];
+        parts.push(`<rect x="${(x + 1).toFixed(1)}" y="${(y + 1).toFixed(1)}" width="${(w - 2).toFixed(1)}" height="${(h - 2).toFixed(1)}" rx="3.5" fill="#fffbeb" stroke="#d97706" stroke-width="1.5" stroke-dasharray="4 2" />`);
+        flatIds.forEach((fid, fIdx) => {
+          const ty = y + pad + fIdx * (tileH + gap);
+          drawPlot(fid, innerX, ty, innerW, tileH, { fontSize: 9.5 });
+        });
+      }
       for (let i = 0; i < 10; i++) {
         const pNum = 72 + i;
-        drawPlot(`P-${pNum}`, 156 + i * 55.8, 30, 55.8, 80, { subText: '106.87' });
+        const px = 156 + i * 55.8;
+        if (pNum <= 74) {
+          const y = 30, w = 55.8, h = 80;
+          const pad = 2.5, gap = 2;
+          const innerX = px + pad;
+          const innerW = w - pad * 2;
+          const tileH = (h - pad * 2 - gap * 2) / 3;
+          const flatIds = [`F-${pNum}C`, `F-${pNum}B`, `F-${pNum}A`];
+          parts.push(`<rect x="${(px + 1).toFixed(1)}" y="${(y + 1).toFixed(1)}" width="${(w - 2).toFixed(1)}" height="${(h - 2).toFixed(1)}" rx="3.5" fill="#fffbeb" stroke="#d97706" stroke-width="1.5" stroke-dasharray="4 2" />`);
+          flatIds.forEach((fid, fIdx) => {
+            const ty = y + pad + fIdx * (tileH + gap);
+            drawPlot(fid, innerX, ty, innerW, tileH, { fontSize: 9.5 });
+          });
+        } else {
+          drawPlot(`P-${pNum}`, px, 30, 55.8, 80, { subText: '106.87' });
+        }
       }
 
       // 2. West Column (Plots 34 down to 15) — 20 plots aligned 154..818
-      const westH = 664 / 20; // 33.2px each
+      const westH = 664 / 20;
       for (let i = 0; i < 20; i++) {
         const pNum = 34 - i;
-        drawPlot(`P-${pNum}`, 102, 154 + i * westH, 106, westH, { fontSize: 11.5 });
+        const wy = 154 + i * westH;
+        if (pNum >= 31 && pNum <= 34) {
+          // Split Plots 34, 33, 32, and 31 footprints into three Flat tiles (C, B, A) inside a dashed amber outline
+          const pad = 2;
+          const gap = 2;
+          const tileW = (106 - pad * 2 - gap * 2) / 3;
+          const tileH = westH - pad * 2;
+          const flatIds = [`F-${pNum}C`, `F-${pNum}B`, `F-${pNum}A`];
+
+          parts.push(`<rect x="103" y="${(wy + 1).toFixed(1)}" width="104" height="${(westH - 2).toFixed(1)}" rx="3.5" fill="#fffbeb" stroke="#d97706" stroke-width="1.5" stroke-dasharray="4 2" />`);
+          flatIds.forEach((fid, fIdx) => {
+            const tx = 102 + pad + fIdx * (tileW + gap);
+            drawPlot(fid, tx, wy + pad, tileW, tileH, { fontSize: 9.5 });
+          });
+        } else {
+          drawPlot(`P-${pNum}`, 102, wy, 106, westH, { fontSize: 11.5 });
+        }
       }
 
       // 3. Central Block 1 (65–70 top row, 64–59 bottom row)
@@ -2370,8 +2488,24 @@
         let cx = 250;
         ids.forEach((pNum, idx) => {
           const cw = colWidths[idx];
-          const areaHint = idx === 0 ? '117.5' : idx === 5 ? '118.75' : '100';
-          drawPlot(`P-${pNum}`, cx, y, cw, h, { subText: areaHint });
+          if (pNum === 61 || pNum === 60) {
+            // Split Plot 61 and Plot 60 footprints into three stacked Flat tiles (C, B, A) inside a dashed amber outline
+            const pad = 2.5;
+            const gap = 2;
+            const innerX = cx + pad;
+            const innerW = cw - pad * 2;
+            const tileH = (h - pad * 2 - gap * 2) / 3;
+            const flatIds = [`F-${pNum}C`, `F-${pNum}B`, `F-${pNum}A`];
+
+            parts.push(`<rect x="${(cx + 1).toFixed(1)}" y="${(y + 1).toFixed(1)}" width="${(cw - 2).toFixed(1)}" height="${(h - 2).toFixed(1)}" rx="3.5" fill="#fffbeb" stroke="#d97706" stroke-width="1.5" stroke-dasharray="4 2" />`);
+            flatIds.forEach((fid, fIdx) => {
+              const ty = y + pad + fIdx * (tileH + gap);
+              drawPlot(fid, innerX, ty, innerW, tileH, { fontSize: 10 });
+            });
+          } else {
+            const areaHint = idx === 0 ? '117.5' : idx === 5 ? '118.75' : '100';
+            drawPlot(`P-${pNum}`, cx, y, cw, h, { subText: areaHint });
+          }
           cx += cw;
         });
       };
@@ -2389,7 +2523,7 @@
 
       // 6. East Column (82, 83–100, 100A, 101) — 21 plots aligned 154..850
       drawPlot('P-82', 708, 154, 102, 38, { fontSize: 11.5 });
-      const eastMidH = 618 / 19; // ~32.52px each
+      const eastMidH = 618 / 19;
       const eastMidIds = [];
       for (let p = 83; p <= 100; p++) eastMidIds.push(`P-${p}`);
       eastMidIds.push('P-100A');
@@ -2416,7 +2550,7 @@
       // 9. Site for Hotel
       drawPlot('HOTEL', 590, 858, 220, 218, { fontSize: 15, subText: "96' × 186' (1,984 Sq.Yd)" });
 
-      // Compass Badge (Top Left of Colony)
+      // Compass Badge
       parts.push(`
         <g transform="translate(778, 1134)">
           <circle cx="0" cy="0" r="16" fill="#0f172a" stroke="#d4af37" stroke-width="1.5" />
@@ -2483,7 +2617,7 @@
       }
 
       tbody.innerHTML = filtered.map(u => {
-        const title = u.category === 'Residential' ? `Plot #${u.label}` : u.label;
+        const title = formatUnitTitle(u);
         const total = calcUnitTotal(u);
         const recd = calcUnitReceived(u);
         const bal = Math.max(0, total - recd);
@@ -2581,7 +2715,7 @@
       if (!u) return;
       ui.selectedUnitId = unitId;
 
-      document.getElementById('roTitle').textContent = u.category === 'Residential' ? `Plot #${u.label}` : u.label;
+      document.getElementById('roTitle').textContent = formatUnitTitle(u);
       document.getElementById('roCategoryBadge').textContent = u.category;
       document.getElementById('roZone').textContent = u.zone;
 
@@ -2715,7 +2849,7 @@
       ui.selectedUnitId = unitId;
 
       document.getElementById('editUnitId').value = u.id;
-      document.getElementById('drawerTitle').textContent = u.category === 'Residential' ? `Plot #${u.label}` : u.label;
+      document.getElementById('drawerTitle').textContent = formatUnitTitle(u);
       document.getElementById('drawerCategoryBadge').textContent = u.category;
 
       updateDrawerStatusBtns(u.status);
@@ -2828,7 +2962,7 @@
           if (u.status === ui.quickMode) return;
           pushUndo({ type: 'unit', prev: JSON.parse(JSON.stringify(u)) });
           const updated = Object.assign({}, u, { status: ui.quickMode });
-          const name = u.category === 'Residential' ? `Plot #${u.label}` : u.label;
+          const name = formatUnitTitle(u);
           await saveUnitToCloud(updated);
           await pushActivityLog(`Quick-marked ${name} as ${ui.quickMode}`);
           showToast(`${name} → ${ui.quickMode}`, 'info');
@@ -2843,7 +2977,7 @@
         if (!u) return;
 
         const dot = u.status === 'Available' ? 'bg-[#10b981]' : u.status === 'Sold' ? 'bg-[#ef4444]' : u.status === 'Booked' ? 'bg-[#f59e0b]' : 'bg-[#4f46e5]';
-        const title = u.category === 'Residential' ? `Plot #${u.label}` : u.label;
+        const title = formatUnitTitle(u);
         const total = calcUnitTotal(u);
         const canSeePrice = ui.isAdmin || state.project.showPricesInViewOnly;
 
@@ -2960,7 +3094,7 @@
         }
       });
 
-      // Table Sorting & Select All (Delegated on thead)
+      // Table Sorting & Select All
       document.getElementById('inventoryTableHead').addEventListener('click', (e) => {
         const th = e.target.closest('th[data-sort]');
         if (th) {
@@ -2989,7 +3123,7 @@
           pushUndo({ type: 'unit', prev: JSON.parse(JSON.stringify(u)) });
           const updated = Object.assign({}, u, { status: sel.value });
           await saveUnitToCloud(updated);
-          await pushActivityLog(`Updated ${u.category === 'Residential' ? 'Plot #' + u.label : u.label} status to ${sel.value}`);
+          await pushActivityLog(`Updated ${formatUnitTitle(u)} status to ${sel.value}`);
           showToast(`Status updated to ${sel.value}`, 'success');
           return;
         }
@@ -3132,7 +3266,7 @@
         });
 
         await saveUnitToCloud(updated);
-        const name = updated.category === 'Residential' ? `Plot #${updated.label}` : updated.label;
+        const name = formatUnitTitle(updated);
         await pushActivityLog(`Saved updates for ${name} (${updated.status})`);
         closeAllDrawers();
         showToast(`Saved ${name}!`, 'success');
@@ -3147,7 +3281,7 @@
           dealDate: '', plcPct: 0, discount: 0, payments: [], remarks: ''
         });
         await saveUnitToCloud(updated);
-        await pushActivityLog(`Reset ${u.category === 'Residential' ? 'Plot #' + u.label : u.label} to Available`);
+        await pushActivityLog(`Reset ${formatUnitTitle(u)} to Available`);
         closeAllDrawers();
         showToast('Unit reset to Available', 'warning');
       });
@@ -3236,7 +3370,7 @@
 
         state.inventory.forEach(u => {
           if (u.status === 'Available') {
-            const targetRate = u.category === 'Residential' ? resRate : comRate;
+            const targetRate = (u.category === 'Residential' || u.category === 'Flat') ? resRate : comRate;
             if (targetRate > 0) {
               prevUnits.push(JSON.parse(JSON.stringify(u)));
               const updated = Object.assign({}, u, { ratePerSqYd: targetRate });
@@ -3444,6 +3578,7 @@
       // Copy WhatsApp Availability List (Grouped by Block)
       document.getElementById('btnCopyWhatsApp').addEventListener('click', () => {
         const availRes = state.inventory.filter(u => u.status === 'Available' && u.category === 'Residential');
+        const availFlats = state.inventory.filter(u => u.status === 'Available' && u.category === 'Flat');
         const availSR = state.inventory.filter(u => u.status === 'Available' && u.category === 'Showroom');
         const availHotel = state.inventory.filter(u => u.status === 'Available' && u.category === 'Hotel');
 
@@ -3463,6 +3598,9 @@
           ``,
           `✅ *Available Residential Plots (${availRes.length}):*`,
           zoneLines.length ? zoneLines.join('\n') : 'None',
+          ``,
+          `🏢 *Available Flats (${availFlats.length}):*`,
+          availFlats.length ? availFlats.map(u => `${u.label} (${u.facing || u.areaSqYd + ' Sq.Yd'})`).join(', ') : 'None',
           ``,
           `🏪 *Available Showrooms (${availSR.length}):*`,
           availSR.length ? availSR.map(u => `${u.label} (${u.areaSqYd} Sq.Yd)`).join(', ') : 'None',
@@ -3529,13 +3667,13 @@
           try {
             const parsed = JSON.parse(ev.target.result);
             if (parsed && Array.isArray(parsed.inventory)) {
-              state.inventory = parsed.inventory;
+              state.inventory = migrateLegacyPlotsToFlats(parsed.inventory);
               if (parsed.project) state.project = Object.assign(getDefaultProject(), parsed.project);
               saveLocalState();
               if (isCloudConnected && currentUser) {
                 setSyncBadge('syncing', 'Restoring Cloud...');
                 const batch = writeBatch(db);
-                parsed.inventory.forEach(u => batch.set(getUnitDoc(u.id), u));
+                state.inventory.forEach(u => batch.set(getUnitDoc(u.id), u));
                 if (parsed.project) batch.set(getSettingsDoc(), state.project);
                 await batch.commit();
               } else {
