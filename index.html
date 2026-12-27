@@ -269,6 +269,11 @@
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
             Drive Sync
           </button>
+          <button type="button" id="btnAdminManualBackupNow" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white border border-sky-400/50 transition flex items-center gap-1.5 shadow-sm" title="1-Click Manual Backup of All 6 Tabs to Google Drive Folder">
+            <span>☁</span>
+            <span class="hidden sm:inline">Manual Backup (6 Tabs)</span>
+            <span class="sm:hidden">Backup Now</span>
+          </button>
           <button id="btnUndo" disabled class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 border border-slate-700 transition flex items-center gap-1" title="Undo last edit">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
             Undo
@@ -967,6 +972,22 @@
           <div class="flex gap-2">
             <button type="button" id="btnCancelSettings" class="px-3.5 py-2 rounded-lg font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200">Cancel</button>
             <button type="submit" class="px-4 py-2 rounded-lg font-bold text-white bg-slate-900 hover:bg-slate-800">Save Settings</button>
+          </div>
+        </div>
+      
+        <!-- Manual Backup to Google Drive Folder (All 6 Tabs) -->
+        <div class="pt-3 mt-2 border-t border-slate-200 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-slate-800">☁ Google Drive Backup (All 6 Tabs)</span>
+            <a href="https://drive.google.com/drive/folders/1DckVKfeD-seNtoOV_MnHo8eS4a0mEqjY" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold text-sky-700 hover:underline">Open Folder ↗</a>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button type="button" id="btnSettingsManualDriveBackup" class="py-2 px-3 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold transition flex items-center justify-center gap-1.5 shadow-sm">
+              <span>☁</span> Manual Backup Now
+            </button>
+            <button type="button" id="btnSettingsOpenAutoBackup" class="py-2 px-3 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold transition flex items-center justify-center gap-1.5">
+              <span>⚙</span> Auto Backup Panel
+            </button>
           </div>
         </div>
       </form>
@@ -3499,6 +3520,221 @@ function doPost(e) {
     // =========================================================================
     // 9. EVENT LISTENERS
     // =========================================================================
+    let cachedDevBhoomiCloudData = null;
+
+    const DEFAULT_DEV_BHOOMI_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbye0foQFvBQW7PIHhVIsHZIseWnfvr_WOBBIa3DMeSUkEXaBpLBYHcELJgUa2eB4bGb/exec';
+    async function prefetchDevBhoomiFromParent() {
+      const url = DEFAULT_DEV_BHOOMI_WEB_APP_URL;
+      if (!url) return null;
+      const sep = url.includes('?') ? '&' : '?';
+      const fullUrl = `${url}${sep}projectKey=dev-bhoomi-phase-2&t=${Date.now()}`;
+      let data = null;
+      try {
+        const res = await fetch(fullUrl, { method: 'GET', mode: 'cors', credentials: 'omit', redirect: 'follow' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const txt = await res.text();
+        if (txt && !txt.trim().startsWith('<')) data = JSON.parse(txt);
+      } catch (e) {
+        try {
+          data = await new Promise((resolve, reject) => {
+            const cb = '__dbp2_parent_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+            const s = document.createElement('script');
+            let done = false;
+            const clean = () => { if (done) return; done = true; clearTimeout(t); try { delete window[cb]; } catch (x) { window[cb] = undefined; } s.remove(); };
+            const t = setTimeout(() => { clean(); reject(new Error('timeout')); }, 12000);
+            window[cb] = (p) => { clean(); resolve(p); };
+            s.onerror = () => { clean(); reject(new Error('err')); };
+            s.src = `${fullUrl}&callback=${cb}`;
+            document.head.appendChild(s);
+          });
+        } catch (e2) {}
+      }
+      if (data && data.inventory && typeof data.inventory === 'object') {
+        cachedDevBhoomiCloudData = data;
+        try {
+          const frame = document.getElementById('devBhoomiFrame');
+          if (frame && frame.contentWindow) {
+            frame.contentWindow.postMessage({ type: 'UNIFIED_DEV_BHOOMI_DATA', data }, '*');
+          }
+        } catch (e3) {}
+      }
+      return data;
+    }
+
+    // Kick off Dev Bhoomi prefetch immediately in main page (works reliably on all mobile browsers)
+
+    let cachedAmbikaCloudData = null;
+    const DEFAULT_AMBIKA_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbyXZ8umWdseZaXm6k4R6Yf5YFrsFDrby0rAUbRJzk6je0D5zvQz7ZH79vkXfiJkpL_jCg/exec';
+    async function prefetchAmbikaFromParent() {
+      const url = DEFAULT_AMBIKA_WEB_APP_URL;
+      if (!url) return null;
+      const sep = url.includes('?') ? '&' : '?';
+      const fullUrl = `${url}${sep}t=${Date.now()}`;
+      let data = null;
+      try {
+        const res = await fetch(fullUrl, { method: 'GET', mode: 'cors', credentials: 'omit', redirect: 'follow' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const txt = await res.text();
+        if (txt && !txt.trim().startsWith('<')) data = JSON.parse(txt);
+      } catch (e) {
+        try {
+          data = await new Promise((resolve, reject) => {
+            const cb = '__ambika_parent_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+            const s = document.createElement('script');
+            let done = false;
+            const clean = () => { if (done) return; done = true; clearTimeout(t); try { delete window[cb]; } catch (x) { window[cb] = undefined; } s.remove(); };
+            const t = setTimeout(() => { clean(); reject(new Error('timeout')); }, 12000);
+            window[cb] = (p) => { clean(); resolve(p); };
+            s.onerror = () => { clean(); reject(new Error('err')); };
+            s.src = `${fullUrl}&callback=${cb}`;
+            document.head.appendChild(s);
+          });
+        } catch (e2) {}
+      }
+      if (data && typeof data === 'object' && Object.keys(data).length > 0) {
+        cachedAmbikaCloudData = data;
+        try {
+          const frame = document.getElementById('ambikaFrame');
+          if (frame && frame.contentWindow) {
+            frame.contentWindow.postMessage({ type: 'UNIFIED_AMBIKA_DATA', data }, '*');
+          }
+        } catch (e3) {}
+      }
+      return data;
+    }
+
+    const DEFAULT_BALAJI_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbw4_dwslJqegje-6XBNjXiDfqNGxTOhy4-dp_bzlOJez2Y9DlCQtF30-t5-AAgaiHp4/exec';
+    let cachedBalajiCloudData = null;
+
+    async function prefetchBalajiFromParent() {
+      let data = null;
+      try {
+        const res = await fetch(`${DEFAULT_BALAJI_WEB_APP_URL}?t=${Date.now()}`, { method: 'GET', mode: 'cors', credentials: 'omit', redirect: 'follow' });
+        if (res.ok) {
+          const parsed = await res.json();
+          if (parsed && parsed.status !== 'empty' && (parsed.unitsData || Object.keys(parsed).length > 0)) {
+            data = parsed;
+          }
+        }
+      } catch (e) {}
+      if (data && typeof data === 'object') {
+        cachedBalajiCloudData = data;
+        try {
+          const frame = document.getElementById('balajiFrame');
+          if (frame && frame.contentWindow) {
+            frame.contentWindow.postMessage({ type: 'UNIFIED_BALAJI_DATA', data }, '*');
+          }
+        } catch (e2) {}
+      }
+      return data;
+    }
+
+    const DEFAULT_RV_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbxH_MowaGooSG_lMaUoZJJL2gOo32NQbUWzRt6D8IYgbTB8ttIxYevkO-Stuje4N_Ie/exec';
+    let cachedRvComplexCloudData = null;
+
+    async function prefetchRvComplexFromParent() {
+      let data = null;
+      const unwrapRv = (parsed) => {
+        if (Array.isArray(parsed) && parsed.length === 44) return parsed;
+        if (parsed && Array.isArray(parsed.shops) && parsed.shops.length === 44) return parsed.shops;
+        if (parsed && Array.isArray(parsed.data) && parsed.data.length === 44) return parsed.data;
+        return null;
+      };
+      try {
+        const res = await fetch(`${DEFAULT_RV_WEB_APP_URL}?t=${Date.now()}`, { method: 'GET', mode: 'cors', credentials: 'omit', redirect: 'follow' });
+        if (res.ok) {
+          const txt = await res.text();
+          if (txt && !txt.trim().startsWith('<')) {
+            data = unwrapRv(JSON.parse(txt));
+          }
+        }
+      } catch (e) {}
+      if (!data) {
+        try {
+          const jp = await new Promise((resolve, reject) => {
+            const cb = '__rv_parent_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+            const s = document.createElement('script');
+            let done = false;
+            const cleanup = () => {
+              if (done) return;
+              done = true;
+              clearTimeout(t);
+              try { delete window[cb]; } catch (e) { window[cb] = undefined; }
+              if (s.parentNode) s.parentNode.removeChild(s);
+            };
+            const t = setTimeout(() => { cleanup(); reject(new Error('timeout')); }, 9000);
+            window[cb] = (payload) => { cleanup(); resolve(payload); };
+            s.onerror = () => { cleanup(); reject(new Error('error')); };
+            s.src = `${DEFAULT_RV_WEB_APP_URL}?callback=${cb}&t=${Date.now()}`;
+            document.head.appendChild(s);
+          });
+          data = unwrapRv(jp);
+        } catch (e2) {}
+      }
+      if (Array.isArray(data) && data.length === 44) {
+        cachedRvComplexCloudData = data;
+        try {
+          const frame = document.getElementById('rvComplexFrame');
+          if (frame && frame.contentWindow) {
+            frame.contentWindow.postMessage({ type: 'UNIFIED_RV_DATA', data }, '*');
+          }
+        } catch (e3) {}
+      }
+      return data;
+    }
+
+    const DEFAULT_AMBIKA_GREEN_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbyUSXugyekRvi3VmAiPNSuf0evOQtEEsFPpi7k5GPDT6F5LW1fEhsY4OpdJjE6Mm9AN/exec';
+    let cachedAmbikaGreenCloudData = null;
+    async function prefetchAmbikaGreenFromParent() {
+      let url = DEFAULT_AMBIKA_GREEN_WEB_APP_URL;
+      try {
+        const saved = (localStorage.getItem('ambika_green_bhagomajra_v1_drive_url') || '').trim();
+        if (saved) url = saved;
+      } catch (e) {}
+      if (!url) return null;
+      let data = null;
+      try {
+        const sep = url.includes('?') ? '&' : '?';
+        const res = await fetch(`${url}${sep}t=${Date.now()}`, { method: 'GET', mode: 'cors', credentials: 'omit', redirect: 'follow' });
+        if (res.ok) {
+          const txt = await res.text();
+          if (txt && !txt.trim().startsWith('<')) data = JSON.parse(txt);
+        }
+      } catch (e) {}
+      if (!data) {
+        try {
+          data = await new Promise((resolve, reject) => {
+            const cb = '__ag_parent_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+            const s = document.createElement('script');
+            let done = false;
+            const cleanup = () => {
+              if (done) return;
+              done = true;
+              clearTimeout(t);
+              try { delete window[cb]; } catch (e) { window[cb] = undefined; }
+              if (s.parentNode) s.parentNode.removeChild(s);
+            };
+            const t = setTimeout(() => { cleanup(); reject(new Error('timeout')); }, 8000);
+            window[cb] = (payload) => { cleanup(); resolve(payload); };
+            s.onerror = () => { cleanup(); reject(new Error('error')); };
+            const sep = url.includes('?') ? '&' : '?';
+            s.src = `${url}${sep}callback=${cb}&t=${Date.now()}`;
+            document.head.appendChild(s);
+          });
+        } catch (e2) {}
+      }
+      if (data && typeof data === 'object') {
+        cachedAmbikaGreenCloudData = data;
+        try {
+          const frame = document.getElementById('ambikaGreenFrame');
+          if (frame && frame.contentWindow) {
+            frame.contentWindow.postMessage({ type: 'UNIFIED_AMBIKA_GREEN_DATA', data }, '*');
+          }
+        } catch (e3) {}
+      }
+      return data;
+    }
+
     function bindEvents() {
       const svg = document.getElementById('sitePlanSvg');
       const tooltip = document.getElementById('mapTooltip');
@@ -3643,224 +3879,10 @@ function doPost(e) {
       document.getElementById('btnClosePin').addEventListener('click', closePin);
       document.getElementById('btnCancelPin').addEventListener('click', closePin);
 
-      let cachedDevBhoomiCloudData = null;
-
-      const DEFAULT_DEV_BHOOMI_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbye0foQFvBQW7PIHhVIsHZIseWnfvr_WOBBIa3DMeSUkEXaBpLBYHcELJgUa2eB4bGb/exec';
-      async function prefetchDevBhoomiFromParent() {
-        const url = DEFAULT_DEV_BHOOMI_WEB_APP_URL;
-        if (!url) return null;
-        const sep = url.includes('?') ? '&' : '?';
-        const fullUrl = `${url}${sep}projectKey=dev-bhoomi-phase-2&t=${Date.now()}`;
-        let data = null;
-        try {
-          const res = await fetch(fullUrl, { method: 'GET', mode: 'cors', credentials: 'omit', cache: 'no-store', redirect: 'follow' });
-          if (!res.ok) throw new Error('HTTP ' + res.status);
-          const txt = await res.text();
-          if (txt && !txt.trim().startsWith('<')) data = JSON.parse(txt);
-        } catch (e) {
-          try {
-            data = await new Promise((resolve, reject) => {
-              const cb = '__dbp2_parent_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
-              const s = document.createElement('script');
-              let done = false;
-              const clean = () => { if (done) return; done = true; clearTimeout(t); try { delete window[cb]; } catch (x) { window[cb] = undefined; } s.remove(); };
-              const t = setTimeout(() => { clean(); reject(new Error('timeout')); }, 12000);
-              window[cb] = (p) => { clean(); resolve(p); };
-              s.onerror = () => { clean(); reject(new Error('err')); };
-              s.src = `${fullUrl}&callback=${cb}`;
-              document.head.appendChild(s);
-            });
-          } catch (e2) {}
-        }
-        if (data && data.inventory && typeof data.inventory === 'object') {
-          cachedDevBhoomiCloudData = data;
-          try {
-            const frame = document.getElementById('devBhoomiFrame');
-            if (frame && frame.contentWindow) {
-              frame.contentWindow.postMessage({ type: 'UNIFIED_DEV_BHOOMI_DATA', data }, '*');
-            }
-          } catch (e3) {}
-        }
-        return data;
-      }
-
-      // Kick off Dev Bhoomi prefetch immediately in main page (works reliably on all mobile browsers)
       prefetchDevBhoomiFromParent().catch(() => {});
-
-      let cachedAmbikaCloudData = null;
-      const DEFAULT_AMBIKA_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbyXZ8umWdseZaXm6k4R6Yf5YFrsFDrby0rAUbRJzk6je0D5zvQz7ZH79vkXfiJkpL_jCg/exec';
-      async function prefetchAmbikaFromParent() {
-        const url = DEFAULT_AMBIKA_WEB_APP_URL;
-        if (!url) return null;
-        const sep = url.includes('?') ? '&' : '?';
-        const fullUrl = `${url}${sep}t=${Date.now()}`;
-        let data = null;
-        try {
-          const res = await fetch(fullUrl, { method: 'GET', mode: 'cors', credentials: 'omit', cache: 'no-store', redirect: 'follow' });
-          if (!res.ok) throw new Error('HTTP ' + res.status);
-          const txt = await res.text();
-          if (txt && !txt.trim().startsWith('<')) data = JSON.parse(txt);
-        } catch (e) {
-          try {
-            data = await new Promise((resolve, reject) => {
-              const cb = '__ambika_parent_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
-              const s = document.createElement('script');
-              let done = false;
-              const clean = () => { if (done) return; done = true; clearTimeout(t); try { delete window[cb]; } catch (x) { window[cb] = undefined; } s.remove(); };
-              const t = setTimeout(() => { clean(); reject(new Error('timeout')); }, 12000);
-              window[cb] = (p) => { clean(); resolve(p); };
-              s.onerror = () => { clean(); reject(new Error('err')); };
-              s.src = `${fullUrl}&callback=${cb}`;
-              document.head.appendChild(s);
-            });
-          } catch (e2) {}
-        }
-        if (data && typeof data === 'object' && Object.keys(data).length > 0) {
-          cachedAmbikaCloudData = data;
-          try {
-            const frame = document.getElementById('ambikaFrame');
-            if (frame && frame.contentWindow) {
-              frame.contentWindow.postMessage({ type: 'UNIFIED_AMBIKA_DATA', data }, '*');
-            }
-          } catch (e3) {}
-        }
-        return data;
-      }
       prefetchAmbikaFromParent().catch(() => {});
-
-      const DEFAULT_BALAJI_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbw4_dwslJqegje-6XBNjXiDfqNGxTOhy4-dp_bzlOJez2Y9DlCQtF30-t5-AAgaiHp4/exec';
-      let cachedBalajiCloudData = null;
-
-      async function prefetchBalajiFromParent() {
-        let data = null;
-        try {
-          const res = await fetch(`${DEFAULT_BALAJI_WEB_APP_URL}?t=${Date.now()}`, { method: 'GET', mode: 'cors', credentials: 'omit', redirect: 'follow' });
-          if (res.ok) {
-            const parsed = await res.json();
-            if (parsed && parsed.status !== 'empty' && (parsed.unitsData || Object.keys(parsed).length > 0)) {
-              data = parsed;
-            }
-          }
-        } catch (e) {}
-        if (data && typeof data === 'object') {
-          cachedBalajiCloudData = data;
-          try {
-            const frame = document.getElementById('balajiFrame');
-            if (frame && frame.contentWindow) {
-              frame.contentWindow.postMessage({ type: 'UNIFIED_BALAJI_DATA', data }, '*');
-            }
-          } catch (e2) {}
-        }
-        return data;
-      }
       prefetchBalajiFromParent().catch(() => {});
-
-      const DEFAULT_RV_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbxH_MowaGooSG_lMaUoZJJL2gOo32NQbUWzRt6D8IYgbTB8ttIxYevkO-Stuje4N_Ie/exec';
-      let cachedRvComplexCloudData = null;
-
-      async function prefetchRvComplexFromParent() {
-        let data = null;
-        const unwrapRv = (parsed) => {
-          if (Array.isArray(parsed) && parsed.length === 44) return parsed;
-          if (parsed && Array.isArray(parsed.shops) && parsed.shops.length === 44) return parsed.shops;
-          if (parsed && Array.isArray(parsed.data) && parsed.data.length === 44) return parsed.data;
-          return null;
-        };
-        try {
-          const res = await fetch(`${DEFAULT_RV_WEB_APP_URL}?t=${Date.now()}`, { method: 'GET', mode: 'cors', credentials: 'omit', redirect: 'follow' });
-          if (res.ok) {
-            const txt = await res.text();
-            if (txt && !txt.trim().startsWith('<')) {
-              data = unwrapRv(JSON.parse(txt));
-            }
-          }
-        } catch (e) {}
-        if (!data) {
-          try {
-            const jp = await new Promise((resolve, reject) => {
-              const cb = '__rv_parent_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
-              const s = document.createElement('script');
-              let done = false;
-              const cleanup = () => {
-                if (done) return;
-                done = true;
-                clearTimeout(t);
-                try { delete window[cb]; } catch (e) { window[cb] = undefined; }
-                if (s.parentNode) s.parentNode.removeChild(s);
-              };
-              const t = setTimeout(() => { cleanup(); reject(new Error('timeout')); }, 9000);
-              window[cb] = (payload) => { cleanup(); resolve(payload); };
-              s.onerror = () => { cleanup(); reject(new Error('error')); };
-              s.src = `${DEFAULT_RV_WEB_APP_URL}?callback=${cb}&t=${Date.now()}`;
-              document.head.appendChild(s);
-            });
-            data = unwrapRv(jp);
-          } catch (e2) {}
-        }
-        if (Array.isArray(data) && data.length === 44) {
-          cachedRvComplexCloudData = data;
-          try {
-            const frame = document.getElementById('rvComplexFrame');
-            if (frame && frame.contentWindow) {
-              frame.contentWindow.postMessage({ type: 'UNIFIED_RV_DATA', data }, '*');
-            }
-          } catch (e3) {}
-        }
-        return data;
-      }
       prefetchRvComplexFromParent().catch(() => {});
-
-      const DEFAULT_AMBIKA_GREEN_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbyUSXugyekRvi3VmAiPNSuf0evOQtEEsFPpi7k5GPDT6F5LW1fEhsY4OpdJjE6Mm9AN/exec';
-      let cachedAmbikaGreenCloudData = null;
-      async function prefetchAmbikaGreenFromParent() {
-        let url = DEFAULT_AMBIKA_GREEN_WEB_APP_URL;
-        try {
-          const saved = (localStorage.getItem('ambika_green_bhagomajra_v1_drive_url') || '').trim();
-          if (saved) url = saved;
-        } catch (e) {}
-        if (!url) return null;
-        let data = null;
-        try {
-          const sep = url.includes('?') ? '&' : '?';
-          const res = await fetch(`${url}${sep}t=${Date.now()}`, { method: 'GET', mode: 'cors', credentials: 'omit', redirect: 'follow' });
-          if (res.ok) {
-            const txt = await res.text();
-            if (txt && !txt.trim().startsWith('<')) data = JSON.parse(txt);
-          }
-        } catch (e) {}
-        if (!data) {
-          try {
-            data = await new Promise((resolve, reject) => {
-              const cb = '__ag_parent_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
-              const s = document.createElement('script');
-              let done = false;
-              const cleanup = () => {
-                if (done) return;
-                done = true;
-                clearTimeout(t);
-                try { delete window[cb]; } catch (e) { window[cb] = undefined; }
-                if (s.parentNode) s.parentNode.removeChild(s);
-              };
-              const t = setTimeout(() => { cleanup(); reject(new Error('timeout')); }, 8000);
-              window[cb] = (payload) => { cleanup(); resolve(payload); };
-              s.onerror = () => { cleanup(); reject(new Error('error')); };
-              const sep = url.includes('?') ? '&' : '?';
-              s.src = `${url}${sep}callback=${cb}&t=${Date.now()}`;
-              document.head.appendChild(s);
-            });
-          } catch (e2) {}
-        }
-        if (data && typeof data === 'object') {
-          cachedAmbikaGreenCloudData = data;
-          try {
-            const frame = document.getElementById('ambikaGreenFrame');
-            if (frame && frame.contentWindow) {
-              frame.contentWindow.postMessage({ type: 'UNIFIED_AMBIKA_GREEN_DATA', data }, '*');
-            }
-          } catch (e3) {}
-        }
-        return data;
-      }
       prefetchAmbikaGreenFromParent().catch(() => {});
 
       function syncAdminToDevBhoomi() {
@@ -5108,72 +5130,86 @@ function doPost(e) {
       }
     }
 
+    function withTimeoutFallback(promise, ms, fallbackVal) {
+      return new Promise((resolve) => {
+        let settled = false;
+        const t = setTimeout(() => { if (!settled) { settled = true; resolve(fallbackVal); } }, ms);
+        Promise.resolve(promise)
+          .then((v) => { if (!settled) { settled = true; clearTimeout(t); resolve(v !== undefined && v !== null ? v : fallbackVal); } })
+          .catch(() => { if (!settled) { settled = true; clearTimeout(t); resolve(fallbackVal); } });
+      });
+    }
+
+    async function buildCombinedAll6TabsPayload(trigger = 'Manual', fetchTimeoutMs = 3500) {
+      const [dbData, ambData, balData, rvData, agData] = await Promise.all([
+        withTimeoutFallback(prefetchDevBhoomiFromParent(), fetchTimeoutMs, cachedDevBhoomiCloudData),
+        withTimeoutFallback(prefetchAmbikaFromParent(), fetchTimeoutMs, cachedAmbikaCloudData),
+        withTimeoutFallback(prefetchBalajiFromParent(), fetchTimeoutMs, cachedBalajiCloudData),
+        withTimeoutFallback(prefetchRvComplexFromParent(), fetchTimeoutMs, cachedRvComplexCloudData),
+        withTimeoutFallback(prefetchAmbikaGreenFromParent(), fetchTimeoutMs, cachedAmbikaGreenCloudData)
+      ]);
+
+      const groverSnap = {
+        project: state.project,
+        inventory: state.inventory,
+        activityLog: (state.activityLog || []).slice(0, 60)
+      };
+      const devBhoomiSnap = dbData || cachedDevBhoomiCloudData || null;
+      const ambikaSnap = ambData || cachedAmbikaCloudData || null;
+      let balajiSnap = (balData && balData.unitsData) ? balData.unitsData : (cachedBalajiCloudData && cachedBalajiCloudData.unitsData ? cachedBalajiCloudData.unitsData : null);
+      if (!balajiSnap) {
+        try {
+          const rawBalaji = localStorage.getItem('colony_plot_shop_inventory_v3');
+          if (rawBalaji) balajiSnap = JSON.parse(rawBalaji);
+        } catch (e) {}
+      }
+
+      const nowIso = new Date().toISOString();
+      let rvSnap = Array.isArray(rvData) ? rvData : (Array.isArray(cachedRvComplexCloudData) ? cachedRvComplexCloudData : null);
+      if (!rvSnap) {
+        try {
+          const rawRv = localStorage.getItem('rv_complex_inventory_v1');
+          if (rawRv) rvSnap = JSON.parse(rawRv);
+        } catch (e) {}
+      }
+
+      let agSnap = agData || cachedAmbikaGreenCloudData || null;
+      if (!agSnap) {
+        try {
+          const rawAg = localStorage.getItem('ambika_green_bhagomajra_v1_data');
+          if (rawAg) agSnap = JSON.parse(rawAg);
+        } catch (e) {}
+      }
+
+      return {
+        backupVersion: 'unified_6tabs_v1',
+        backedUpAt: nowIso,
+        trigger,
+        counts: {
+          grover: countTabUnits('grover', groverSnap),
+          devbhoomi: countTabUnits('devbhoomi', devBhoomiSnap),
+          ambika: countTabUnits('ambika', ambikaSnap),
+          balaji: balajiSnap && typeof balajiSnap === 'object' ? Object.keys(balajiSnap).length : 0,
+          rvcomplex: Array.isArray(rvSnap) ? rvSnap.length : 0,
+          ambikagreen: agSnap && typeof agSnap === 'object' ? Object.keys(agSnap.units || agSnap).length : 0
+        },
+        tabs: {
+          groverColony: groverSnap,
+          devBhoomiPhase2: devBhoomiSnap,
+          ambikaNagarPhase1: ambikaSnap,
+          balajiEnclave: balajiSnap,
+          rvComplex: rvSnap,
+          ambikaGreenBhagomajra: agSnap
+        }
+      };
+    }
+
     async function runUnifiedAutoBackup(trigger = 'Auto', forceDownload = false) {
       if (unifiedBkRunning) return null;
       unifiedBkRunning = true;
       try {
-        // Pull fresh live data for Tab 2 & Tab 3 in parallel so backup is always up-to-date
-        const [dbData, ambData, balData, rvData, agData] = await Promise.all([
-          prefetchDevBhoomiFromParent().catch(() => cachedDevBhoomiCloudData),
-          prefetchAmbikaFromParent().catch(() => cachedAmbikaCloudData),
-          prefetchBalajiFromParent().catch(() => cachedBalajiCloudData),
-          prefetchRvComplexFromParent().catch(() => cachedRvComplexCloudData),
-          prefetchAmbikaGreenFromParent().catch(() => cachedAmbikaGreenCloudData)
-        ]);
-
-        const groverSnap = {
-          project: state.project,
-          inventory: state.inventory,
-          activityLog: (state.activityLog || []).slice(0, 60)
-        };
-        const devBhoomiSnap = dbData || cachedDevBhoomiCloudData || null;
-        const ambikaSnap = ambData || cachedAmbikaCloudData || null;
-        let balajiSnap = (balData && balData.unitsData) ? balData.unitsData : (cachedBalajiCloudData && cachedBalajiCloudData.unitsData ? cachedBalajiCloudData.unitsData : null);
-        if (!balajiSnap) {
-          try {
-            const rawBalaji = localStorage.getItem('colony_plot_shop_inventory_v3');
-            if (rawBalaji) balajiSnap = JSON.parse(rawBalaji);
-          } catch (e) {}
-        }
-
-        const nowIso = new Date().toISOString();
-        let rvSnap = Array.isArray(rvData) ? rvData : (Array.isArray(cachedRvComplexCloudData) ? cachedRvComplexCloudData : null);
-        if (!rvSnap) {
-          try {
-            const rawRv = localStorage.getItem('rv_complex_inventory_v1');
-            if (rawRv) rvSnap = JSON.parse(rawRv);
-          } catch (e) {}
-        }
-
-        let agSnap = agData || cachedAmbikaGreenCloudData || null;
-        if (!agSnap) {
-          try {
-            const rawAg = localStorage.getItem('ambika_green_bhagomajra_v1_data');
-            if (rawAg) agSnap = JSON.parse(rawAg);
-          } catch (e) {}
-        }
-
-        const combinedPayload = {
-          backupVersion: 'unified_6tabs_v1',
-          backedUpAt: nowIso,
-          trigger,
-          counts: {
-            grover: countTabUnits('grover', groverSnap),
-            devbhoomi: countTabUnits('devbhoomi', devBhoomiSnap),
-            ambika: countTabUnits('ambika', ambikaSnap),
-            balaji: balajiSnap && typeof balajiSnap === 'object' ? Object.keys(balajiSnap).length : 0,
-            rvcomplex: Array.isArray(rvSnap) ? rvSnap.length : 0,
-            ambikagreen: agSnap && typeof agSnap === 'object' ? Object.keys(agSnap.units || agSnap).length : 0
-          },
-          tabs: {
-            groverColony: groverSnap,
-            devBhoomiPhase2: devBhoomiSnap,
-            ambikaNagarPhase1: ambikaSnap,
-            balajiEnclave: balajiSnap,
-            rvComplex: rvSnap,
-            ambikaGreenBhagomajra: agSnap
-          }
-        };
+        const combinedPayload = await buildCombinedAll6TabsPayload(trigger, 3500);
+        const nowIso = combinedPayload.backedUpAt;
 
         const snaps = loadUnifiedSnapshots();
         const sig = JSON.stringify(combinedPayload.tabs);
@@ -5422,18 +5458,62 @@ function doPost(e) {
         document.body.removeChild(ta);
       });
 
-      document.getElementById('btnPushBackupToDriveFolder')?.addEventListener('click', async () => {
+      async function triggerManualDriveFolderBackup(btnEl) {
         if (!getDriveBackupFolderUrl()) {
           showToast('Paste & save your Backup Apps Script URL first.', 'error');
           return;
         }
-        await runUnifiedAutoBackup('Manual', false);
-        const snaps = loadUnifiedSnapshots();
-        if (!snaps.length) {
-          showToast('Could not capture backup snapshot.', 'error');
-          return;
+        const origHtml = btnEl ? btnEl.innerHTML : null;
+        if (btnEl) {
+          btnEl.disabled = true;
+          btnEl.innerHTML = '<span>⏳</span> Backing up...';
         }
-        await pushCombinedBackupToDriveFolder(snaps[0], true);
+        let ok = false;
+        try {
+          const payload = await buildCombinedAll6TabsPayload('Manual', 3500);
+          try {
+            const snaps = loadUnifiedSnapshots();
+            snaps.unshift(payload);
+            saveUnifiedSnapshots(snaps);
+            unifiedBkCfg.lastBackupIso = payload.backedUpAt;
+            saveUnifiedBkCfg();
+            updateUnifiedBackupUI();
+          } catch (e) {}
+          ok = await pushCombinedBackupToDriveFolder(payload, true);
+        } catch (err) {
+          console.warn('Manual Drive backup error:', err);
+          showToast('Backup error: ' + (err && err.message ? err.message : 'Please try again'), 'error');
+        } finally {
+          if (btnEl && origHtml !== null) {
+            if (ok) {
+              btnEl.innerHTML = '<span>✅</span> Backed Up!';
+              setTimeout(() => {
+                btnEl.disabled = false;
+                btnEl.innerHTML = origHtml;
+              }, 2000);
+            } else {
+              btnEl.disabled = false;
+              btnEl.innerHTML = origHtml;
+            }
+          }
+        }
+      }
+
+      document.getElementById('btnPushBackupToDriveFolder')?.addEventListener('click', (e) => {
+        triggerManualDriveFolderBackup(e.currentTarget);
+      });
+
+      document.getElementById('btnAdminManualBackupNow')?.addEventListener('click', (e) => {
+        triggerManualDriveFolderBackup(e.currentTarget);
+      });
+
+      document.getElementById('btnSettingsManualDriveBackup')?.addEventListener('click', (e) => {
+        triggerManualDriveFolderBackup(e.currentTarget);
+      });
+
+      document.getElementById('btnSettingsOpenAutoBackup')?.addEventListener('click', () => {
+        document.getElementById('settingsModal')?.classList.add('hidden');
+        document.getElementById('btnUnifiedAutoBackup')?.click();
       });
 
       updateDriveFolderBackupUI();
