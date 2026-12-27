@@ -197,7 +197,7 @@
           <option value="300">Edit + 5m</option>
         </select>
       </div>
-      <button type="button" id="btnUnifiedAutoBackup" class="hidden px-2 sm:px-3 py-1.5 sm:py-1 rounded-lg text-[11px] sm:text-xs font-bold bg-emerald-600/90 hover:bg-emerald-500 text-white border border-emerald-400/40 shadow-sm transition flex items-center gap-1.5" title="Auto Backup All 3 Tabs">
+      <button type="button" id="btnUnifiedAutoBackup" class="hidden px-2 sm:px-3 py-1.5 sm:py-1 rounded-lg text-[11px] sm:text-xs font-bold bg-emerald-600/90 hover:bg-emerald-500 text-white border border-emerald-400/40 shadow-sm transition flex items-center gap-1.5" title="Auto Backup All 6 Tabs">
         <span id="autoBackupDot" class="w-2 h-2 rounded-full bg-emerald-300 animate-pulse shrink-0"></span>
         <span class="sm:hidden">Backup</span>
         <span class="hidden sm:inline">Auto Backup</span>
@@ -1269,7 +1269,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <label class="flex items-center gap-2 cursor-pointer select-none">
               <input type="checkbox" id="chkUnifiedAutoBackup" class="w-4 h-4 rounded accent-emerald-600" checked />
-              <span class="text-xs font-bold text-slate-900">Enable Auto Backup (All 3 Tabs)</span>
+              <span class="text-xs font-bold text-slate-900">Enable Auto Backup (All 6 Tabs)</span>
             </label>
             <div class="flex items-center gap-1.5">
               <span class="text-[11px] font-semibold text-slate-600">Interval:</span>
@@ -1289,14 +1289,14 @@
             <span id="unifiedLastBackupLabel" class="text-[11px] font-semibold text-emerald-700">Last backup: —</span>
           </div>
           <p class="text-[11px] text-slate-600 leading-relaxed">
-            Auto Backup saves rolling snapshots of <strong>all 3 tabs</strong> on page load, on every edit, and at your selected interval. Each tab also continues syncing to its own Google Drive file automatically.
+            Auto Backup saves rolling snapshots of <strong>all 6 tabs</strong> on page load, on every edit, and at your selected interval. Each tab also continues syncing to its own Google Drive file automatically.
           </p>
         </div>
 
         <!-- Primary Actions -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <button type="button" id="btnRunBackupAllNow" class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition flex items-center justify-center gap-1.5">
-            <span>⚡</span> Backup All 3 Tabs Now
+            <span>⚡</span> Backup All 6 Tabs Now
           </button>
           <button type="button" id="btnDownloadCombinedBackup" class="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm transition flex items-center justify-center gap-1.5">
             <span>⬇</span> Download Combined JSON
@@ -1307,6 +1307,128 @@
           </label>
         </div>
 
+        <!-- Google Drive Folder Backup (All 6 Projects) -->
+        <div class="rounded-xl border border-sky-200 bg-sky-50/70 p-3.5 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <span>☁️</span>
+              <span class="text-xs font-bold text-slate-900">Google Drive Folder Backup (All 6 Projects)</span>
+            </div>
+            <span id="driveFolderBackupStatus" class="text-[11px] font-semibold text-sky-700">Not connected</span>
+          </div>
+          <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+            <input type="url" id="inputDriveBackupFolderUrl" class="flex-1 min-w-0 text-xs bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-500" placeholder="Paste Backup Apps Script /exec URL..." />
+            <button type="button" id="btnSaveDriveBackupUrl" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold shrink-0 transition">Save URL</button>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <button type="button" id="btnPushBackupToDriveFolder" class="py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+              <span>☁</span> Backup All 6 Projects to Drive Folder Now
+            </button>
+            <label class="flex items-center gap-1.5 cursor-pointer select-none">
+              <input type="checkbox" id="chkDailyDriveBackup" class="w-4 h-4 rounded accent-sky-600" />
+              <span class="text-[11px] font-semibold text-slate-700">Auto-Backup 1× Daily to Drive Folder</span>
+            </label>
+          </div>
+          <details class="rounded-lg border border-sky-200 bg-white/90 px-3 py-2">
+            <summary class="text-[11px] font-bold text-sky-800 cursor-pointer select-none">📖 Setup Guide &amp; Ready-to-Copy Apps Script (Saves to Drive Folder)</summary>
+            <ol class="list-decimal list-inside text-[11px] text-slate-600 space-y-1 mt-2 mb-2">
+              <li>Open <strong>script.google.com</strong> → <strong>New Project</strong>, paste the script below, and Save.</li>
+              <li>Click <strong>Deploy → New deployment → Web app</strong> (Execute as: <strong>Me</strong>, Who has access: <strong>Anyone</strong>) and authorize Drive.</li>
+              <li>Copy the <code>/exec</code> Web App URL and paste it above — all backups save directly into your linked <a href="https://drive.google.com/drive/folders/1DckVKfeD-seNtoOV_MnHo8eS4a0mEqjY" target="_blank" rel="noopener" class="text-sky-700 underline font-semibold">Google Drive Backup Folder ↗</a>!</li>
+            </ol>
+            <div class="flex items-center justify-between mb-1">
+              <a href="https://drive.google.com/drive/folders/1DckVKfeD-seNtoOV_MnHo8eS4a0mEqjY" target="_blank" rel="noopener" class="text-[11px] font-bold text-sky-700 hover:text-sky-900 underline">📁 Open Drive Backup Folder ↗</a>
+              <button type="button" id="btnCopyDriveBackupScript" class="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition">📋 Copy Script Code</button>
+            </div>
+            <pre id="driveBackupAppsScriptCode" class="bg-slate-900 text-slate-100 rounded-lg p-2.5 text-[10px] overflow-x-auto max-h-44 leading-relaxed">const BACKUP_FOLDER_ID = '1DckVKfeD-seNtoOV_MnHo8eS4a0mEqjY';
+const MAX_BACKUPS_TO_KEEP = 30;
+
+function getBackupFolder() {
+  try {
+    return DriveApp.getFolderById(BACKUP_FOLDER_ID);
+  } catch (e) {
+    const existing = DriveApp.getRootFolder().getFoldersByName('Inventory_Backups');
+    if (existing.hasNext()) return existing.next();
+    return DriveApp.getRootFolder().createFolder('Inventory_Backups');
+  }
+}
+
+function doGet(e) {
+  const folder = getBackupFolder();
+  const files = folder.getFiles();
+  const list = [];
+  while (files.hasNext()) {
+    const f = files.next();
+    list.push({ name: f.getName(), updatedAt: f.getLastUpdated().toISOString(), size: f.getSize() });
+  }
+  const out = JSON.stringify({ status: 'ok', folder: folder.getName(), count: list.length, files: list.slice(0, 15) });
+  const cb = e &amp;&amp; e.parameter &amp;&amp; e.parameter.callback;
+  if (cb) {
+    const safeCb = String(cb).replace(/[^a-zA-Z0-9_$.]/g, '');
+    return ContentService.createTextOutput(safeCb + '(' + out + ');').setMimeType(ContentService.MimeType.JAVASCRIPT);
+  }
+  return ContentService.createTextOutput(out).setMimeType(ContentService.MimeType.JSON);
+}
+
+function upsertFile(folder, name, content) {
+  const existing = folder.getFilesByName(name);
+  if (existing.hasNext()) {
+    const f = existing.next();
+    f.setContent(content);
+    return f;
+  }
+  return folder.createFile(name, content, MimeType.PLAIN_TEXT);
+}
+
+function doPost(e) {
+  try {
+    const folder = getBackupFolder();
+    const raw = e &amp;&amp; e.postData &amp;&amp; e.postData.contents ? e.postData.contents : '{}';
+    const parsed = JSON.parse(raw);
+    const stamp = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd_HH-mm');
+
+    // 1. Save dated combined snapshot (all 6 projects in 1 file)
+    const combinedName = 'All_6_Projects_Backup_' + stamp + '.json';
+    folder.createFile(combinedName, raw, MimeType.PLAIN_TEXT);
+
+    // 2. Also save/update each of the 6 tabs individually inside the SAME folder
+    const tabs = parsed &amp;&amp; parsed.tabs ? parsed.tabs : {};
+    const tabFiles = [
+      ['1_Grover_Colony_Backup.json', tabs.groverColony],
+      ['2_Dev_Bhoomi_Phase2_Backup.json', tabs.devBhoomiPhase2],
+      ['3_Ambika_Nagar_Phase1_Backup.json', tabs.ambikaNagarPhase1],
+      ['4_Balaji_Enclave_Backup.json', tabs.balajiEnclave],
+      ['5_RV_Complex_Backup.json', tabs.rvComplex],
+      ['6_Ambika_Green_Bhagomajra_Backup.json', tabs.ambikaGreenBhagomajra]
+    ];
+    for (var t = 0; t &lt; tabFiles.length; t++) {
+      if (tabFiles[t][1] !== undefined &amp;&amp; tabFiles[t][1] !== null) {
+        upsertFile(folder, tabFiles[t][0], JSON.stringify(tabFiles[t][1], null, 2));
+      }
+    }
+
+    // 3. Keep only latest MAX_BACKUPS_TO_KEEP dated combined snapshots (never delete the 6 individual files)
+    const snapshots = [];
+    const it = folder.getFiles();
+    while (it.hasNext()) {
+      const f = it.next();
+      if (f.getName().indexOf('All_6_Projects_Backup_') === 0) snapshots.push(f);
+    }
+    snapshots.sort(function(a, b) { return b.getLastUpdated().getTime() - a.getLastUpdated().getTime(); });
+    for (var i = MAX_BACKUPS_TO_KEEP; i &lt; snapshots.length; i++) {
+      snapshots[i].setTrashed(true);
+    }
+
+    return ContentService.createTextOutput(JSON.stringify({ status: 'ok', fileName: combinedName, folder: folder.getName() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}</pre>
+          </details>
+        </div>
+
         <!-- Snapshot History -->
         <div>
           <div class="flex items-center justify-between mb-2">
@@ -1315,7 +1437,7 @@
           </div>
           <div id="unifiedBackupHistoryList" class="space-y-1.5 max-h-56 overflow-y-auto pr-1">
             <div class="text-xs text-slate-500 text-center py-4 bg-slate-50 rounded-xl border border-dashed border-slate-200">
-              No snapshots yet — click "Backup All 3 Tabs Now" or wait a few seconds.
+              No snapshots yet — click "Backup All 6 Tabs Now" or wait a few seconds.
             </div>
           </div>
         </div>
@@ -4902,16 +5024,101 @@
       });
     }
 
+    // --- Google Drive Folder Backup Helpers (All 6 Projects) ---
+    const DEFAULT_DRIVE_BACKUP_FOLDER_URL = 'https://script.google.com/macros/s/AKfycby-qoptWFKVsdgabyobEDWBQNVnFTWyLD6OkB5EndR4hQyx8Qj4WlrhTX3WurltJJBx/exec';
+    const DRIVE_BK_URL_KEY = 'unified_drive_backup_url_v1';
+    const DRIVE_BK_LAST_KEY = 'unified_drive_backup_last_v1';
+
+    function getDriveBackupFolderUrl() {
+      try {
+        const saved = (localStorage.getItem(DRIVE_BK_URL_KEY) || '').trim();
+        if (saved) return saved;
+      } catch (e) {}
+      return DEFAULT_DRIVE_BACKUP_FOLDER_URL;
+    }
+
+    function updateDriveFolderBackupUI() {
+      const inp = document.getElementById('inputDriveBackupFolderUrl');
+      const st = document.getElementById('driveFolderBackupStatus');
+      const chk = document.getElementById('chkDailyDriveBackup');
+      const url = getDriveBackupFolderUrl();
+      if (inp && !inp.value && url) inp.value = url;
+      if (unifiedBkCfg.dailyDriveBackup === undefined) {
+        unifiedBkCfg.dailyDriveBackup = true;
+        saveUnifiedBkCfg();
+      }
+      if (chk) chk.checked = !!unifiedBkCfg.dailyDriveBackup;
+      if (st) {
+        let last = '';
+        try { last = localStorage.getItem(DRIVE_BK_LAST_KEY) || ''; } catch (e) {}
+        if (url) {
+          st.textContent = last ? `Connected • Last: ${formatShortTime(last)}` : 'Connected (Ready)';
+          st.className = 'text-[11px] font-semibold text-emerald-700';
+        } else {
+          st.textContent = 'Not connected';
+          st.className = 'text-[11px] font-semibold text-slate-500';
+        }
+      }
+    }
+
+    async function pushCombinedBackupToDriveFolder(payload, showFeedback = true) {
+      const url = getDriveBackupFolderUrl();
+      if (!url) {
+        if (showFeedback) showToast('Paste & save your Backup Apps Script URL first.', 'error');
+        return false;
+      }
+      const st = document.getElementById('driveFolderBackupStatus');
+      if (st) { st.textContent = 'Uploading to Drive...'; st.className = 'text-[11px] font-semibold text-sky-700'; }
+      const body = JSON.stringify(payload);
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          mode: 'cors',
+          credentials: 'omit',
+          redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const nowIso = new Date().toISOString();
+        try { localStorage.setItem(DRIVE_BK_LAST_KEY, nowIso); } catch (e) {}
+        updateDriveFolderBackupUI();
+        if (showFeedback) showToast('All 6 projects backed up to Google Drive folder!', 'success');
+        return true;
+      } catch (err) {
+        try {
+          await fetch(url, {
+            method: 'POST',
+            mode: 'no-cors',
+            credentials: 'omit',
+            redirect: 'follow',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body
+          });
+          const nowIso = new Date().toISOString();
+          try { localStorage.setItem(DRIVE_BK_LAST_KEY, nowIso); } catch (e) {}
+          updateDriveFolderBackupUI();
+          if (showFeedback) showToast('Backup sent to Google Drive folder!', 'success');
+          return true;
+        } catch (err2) {
+          if (st) { st.textContent = 'Upload failed'; st.className = 'text-[11px] font-semibold text-rose-600'; }
+          if (showFeedback) showToast('Could not reach Drive Backup URL. Check Apps Script deployment.', 'error');
+          return false;
+        }
+      }
+    }
+
     async function runUnifiedAutoBackup(trigger = 'Auto', forceDownload = false) {
       if (unifiedBkRunning) return null;
       unifiedBkRunning = true;
       try {
         // Pull fresh live data for Tab 2 & Tab 3 in parallel so backup is always up-to-date
-        const [dbData, ambData, balData, rvData] = await Promise.all([
+        const [dbData, ambData, balData, rvData, agData] = await Promise.all([
           prefetchDevBhoomiFromParent().catch(() => cachedDevBhoomiCloudData),
           prefetchAmbikaFromParent().catch(() => cachedAmbikaCloudData),
           prefetchBalajiFromParent().catch(() => cachedBalajiCloudData),
-          prefetchRvComplexFromParent().catch(() => cachedRvComplexCloudData)
+          prefetchRvComplexFromParent().catch(() => cachedRvComplexCloudData),
+          prefetchAmbikaGreenFromParent().catch(() => cachedAmbikaGreenCloudData)
         ]);
 
         const groverSnap = {
@@ -4938,7 +5145,7 @@
           } catch (e) {}
         }
 
-        let agSnap = cachedAmbikaGreenCloudData || null;
+        let agSnap = agData || cachedAmbikaGreenCloudData || null;
         if (!agSnap) {
           try {
             const rawAg = localStorage.getItem('ambika_green_bhagomajra_v1_data');
@@ -4981,14 +5188,23 @@
         unifiedBkCfg.lastBackupIso = nowIso;
         const todayStr = nowIso.slice(0, 10);
         if (ui.isAdmin && (forceDownload || (unifiedBkCfg.dailyAutoDownload && unifiedBkCfg.lastDownloadDate !== todayStr))) {
-          downloadCombinedBackupObj(combinedPayload, 'All_3_Projects_Backup');
+          downloadCombinedBackupObj(combinedPayload, 'All_6_Projects_Backup');
           unifiedBkCfg.lastDownloadDate = todayStr;
+        }
+        if (ui.isAdmin && unifiedBkCfg.dailyDriveBackup && unifiedBkCfg.lastDriveBackupDate !== todayStr && getDriveBackupFolderUrl()) {
+          pushCombinedBackupToDriveFolder(combinedPayload, false).then((ok) => {
+            if (ok) {
+              unifiedBkCfg.lastDriveBackupDate = todayStr;
+              saveUnifiedBkCfg();
+              updateDriveFolderBackupUI();
+            }
+          }).catch(() => {});
         }
         saveUnifiedBkCfg();
         updateUnifiedBackupUI();
 
         if (trigger === 'Manual' || forceDownload) {
-          showToast(`All 3 tabs backed up! (G:${combinedPayload.counts.grover}, DB:${combinedPayload.counts.devbhoomi}, AN:${combinedPayload.counts.ambika})`, 'success');
+          showToast(`All 6 tabs backed up! (G:${combinedPayload.counts.grover}, DB:${combinedPayload.counts.devbhoomi}, AN:${combinedPayload.counts.ambika})`, 'success');
         }
         return combinedPayload;
       } catch (err) {
@@ -5168,15 +5384,64 @@
         reader.readAsText(file);
       });
 
-      // Initial automatic snapshot 12 seconds after startup once all 3 tabs finish cloud pull
+      // Initial automatic snapshot 12 seconds after startup once all 6 tabs finish cloud pull
       setTimeout(() => {
         if (unifiedBkCfg.enabled) runUnifiedAutoBackup('Startup', false);
       }, 12000);
+
+      document.getElementById('btnSaveDriveBackupUrl')?.addEventListener('click', () => {
+        const val = (document.getElementById('inputDriveBackupFolderUrl')?.value || '').trim();
+        try {
+          if (val) localStorage.setItem(DRIVE_BK_URL_KEY, val);
+          else localStorage.removeItem(DRIVE_BK_URL_KEY);
+        } catch (e) {}
+        updateDriveFolderBackupUI();
+        showToast(val ? 'Google Drive Backup URL saved!' : 'Google Drive Backup URL cleared.', 'success');
+      });
+
+      document.getElementById('chkDailyDriveBackup')?.addEventListener('change', (e) => {
+        unifiedBkCfg.dailyDriveBackup = e.target.checked;
+        saveUnifiedBkCfg();
+        showToast(unifiedBkCfg.dailyDriveBackup ? 'Daily Google Drive folder backup enabled!' : 'Daily Drive folder backup disabled.', 'info');
+      });
+
+      document.getElementById('btnCopyDriveBackupScript')?.addEventListener('click', () => {
+        const code = document.getElementById('driveBackupAppsScriptCode')?.textContent || '';
+        const ta = document.createElement('textarea');
+        ta.value = code;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('Backup Apps Script code copied!', 'success');
+        } catch (e) {
+          showToast('Copy failed — select and copy manually.', 'error');
+        }
+        document.body.removeChild(ta);
+      });
+
+      document.getElementById('btnPushBackupToDriveFolder')?.addEventListener('click', async () => {
+        if (!getDriveBackupFolderUrl()) {
+          showToast('Paste & save your Backup Apps Script URL first.', 'error');
+          return;
+        }
+        await runUnifiedAutoBackup('Manual', false);
+        const snaps = loadUnifiedSnapshots();
+        if (!snaps.length) {
+          showToast('Could not capture backup snapshot.', 'error');
+          return;
+        }
+        await pushCombinedBackupToDriveFolder(snaps[0], true);
+      });
+
+      updateDriveFolderBackupUI();
     }
 
 
     // =========================================================================
-    // 10C. UNIFIED ALL-3-TABS CONTINUOUS AUTO-SYNC HEARTBEAT (CONFIGURABLE)
+    // 10C. UNIFIED ALL-6-TABS CONTINUOUS AUTO-SYNC HEARTBEAT (CONFIGURABLE)
     // =========================================================================
     const UNIFIED_SYNC_CFG_KEY = 'unified_3tabs_sync_cfg_v2';
     let unifiedSyncIntervalSec = -1; // -1 = Instant Auto-Sync on Every Edit (+ Tab Switch & Focus)
